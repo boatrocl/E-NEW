@@ -1,6 +1,5 @@
 // Builds the web fonts used by the app:
 // - Unifont (GNU, OFL-1.1) subset to Thai + basic Latin -> public/fonts/unifont-thai.woff2
-// - Pixelify Sans (OFL-1.1) copied from @fontsource
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,10 +27,3 @@ const woff2 = await subsetFont(src, chars, { targetFormat: "woff2" });
 fs.writeFileSync(path.join(out, "unifont-thai.woff2"), woff2);
 console.log("unifont-thai.woff2", woff2.length, "bytes");
 
-const fsrc = path.join(root, "node_modules", "@fontsource", "pixelify-sans", "files");
-for (const f of fs.readdirSync(fsrc)) {
-  if (/latin-(400|700)-normal\.woff2$/.test(f) && !f.includes("ext")) {
-    fs.copyFileSync(path.join(fsrc, f), path.join(out, f));
-    console.log("copied", f);
-  }
-}

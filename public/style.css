@@ -1,16 +1,4 @@
-/* Fonts: Pixelify Sans (Latin, digits) + GNU Unifont subset (Thai). Both OFL-1.1. */
-@font-face {
-  font-family: "Pixelify Sans";
-  src: url("/fonts/pixelify-sans-latin-400-normal.woff2") format("woff2");
-  font-weight: 400;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Pixelify Sans";
-  src: url("/fonts/pixelify-sans-latin-700-normal.woff2") format("woff2");
-  font-weight: 700;
-  font-display: swap;
-}
+/* Font: GNU Unifont subset (Thai + Latin + digits), SIL OFL 1.1. Use sizes in steps of 16px so pixels stay sharp. */
 @font-face {
   font-family: "Unifont Thai";
   src: url("/fonts/unifont-thai.woff2") format("woff2");
@@ -33,8 +21,9 @@
   --blue: #0099db;
   --shade: rgba(43, 34, 53, 0.22);
   --px: 4px;
-  --font: "Pixelify Sans", "Unifont Thai", monospace;
-  --font-thai: "Unifont Thai", "Pixelify Sans", monospace;
+  --font: "Unifont Thai", monospace;
+  --font-thai: "Unifont Thai", monospace;
+  --num: "Unifont Thai", monospace;
 }
 
 * { box-sizing: border-box; }
@@ -58,7 +47,9 @@ body {
 }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
-.num { font-family: "Pixelify Sans", monospace; font-variant-numeric: tabular-nums; }
+.num { font-family: var(--num); font-variant-numeric: tabular-nums; }
+/* pixel-bold: a 1-font-pixel shadow, scaled with the text size */
+.bold16 { text-shadow: 1px 0 0 currentColor; }
 .px-icon { display: block; image-rendering: pixelated; flex: none; }
 
 /* ---------- pixel frame: notched corners via stacked shadows ---------- */
@@ -128,8 +119,9 @@ button { cursor: pointer; }
 /* ---------- summary ---------- */
 .remain-label { font-family: var(--font-thai); color: var(--ink-soft); }
 .remain { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 14px; }
-.big { font-size: 64px; line-height: 1; font-weight: 700; }
-.unit { font-size: 20px; color: var(--ink-soft); }
+.big { font-size: 64px; line-height: 1; font-weight: 400; letter-spacing: 4px; text-shadow: 4px 0 0 currentColor; }
+.big .sep { display: inline-block; width: 0.375em; margin-left: -0.125em; letter-spacing: 0; }
+.unit { font-size: 16px; color: var(--ink-soft); }
 .summary.over .big { color: var(--red); }
 
 .hp {
@@ -150,7 +142,7 @@ button { cursor: pointer; }
   font-family: var(--font-thai);
   color: var(--ink-soft);
 }
-.hp-legend b { color: var(--ink); font-weight: 400; }
+.hp-legend b { color: var(--ink); font-weight: 400; text-shadow: 1px 0 0 currentColor; }
 .link-btn {
   display: inline-flex; align-items: center; gap: 6px;
   background: none; border: 0; padding: 4px 6px;
@@ -163,8 +155,8 @@ button { cursor: pointer; }
 .macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 20px 0 4px; }
 .macro { font-family: var(--font-thai); }
 .macro .m-name { color: var(--ink-soft); }
-.macro .m-val { font-family: "Pixelify Sans", monospace; font-size: 22px; line-height: 1.2; }
-.macro .m-val small { font-size: 14px; color: var(--muted); }
+.macro .m-val { font-family: var(--num); font-size: 32px; line-height: 1.1; text-shadow: 2px 0 0 currentColor; }
+.macro .m-val small { display: block; font-size: 16px; line-height: 1.4; color: var(--muted); text-shadow: none; }
 .mbar { height: 8px; background: var(--line); margin-top: 6px; }
 .mbar i { display: block; height: 100%; }
 
@@ -200,12 +192,6 @@ button { cursor: pointer; }
 .btn-green:hover { background: #79d862; }
 .btn-block { width: calc(100% - 8px); }
 .btn-ico { display: grid; place-items: center; }
-.badge {
-  position: absolute; top: -10px; right: -6px;
-  font-size: 12px; line-height: 1; padding: 4px 6px;
-  background: var(--ink); color: var(--panel);
-  font-family: var(--font-thai);
-}
 
 /* mobile: actions stick to the bottom of the screen */
 @media (max-width: 899px) {
@@ -217,7 +203,7 @@ button { cursor: pointer; }
     background: var(--ink);
   }
   .actions .btn { box-shadow: none; margin: 0; }
-  .big { font-size: 56px; }
+  .big { font-size: 48px; letter-spacing: 3px; text-shadow: 3px 0 0 currentColor; }
   .top { padding: 16px 16px 4px; }
   .brand { gap: 10px; }
   .brand-icon { width: 40px; height: 40px; }
@@ -249,8 +235,8 @@ button { cursor: pointer; }
 .entry-ico { width: 36px; height: 36px; display: grid; place-items: center; background: var(--bg); color: var(--ink-soft); }
 .entry-name { font-family: var(--font-thai); line-height: 1.4; }
 .entry-sub { font-family: var(--font-thai); color: var(--muted); }
-.entry-kcal { font-size: 20px; text-align: right; white-space: nowrap; }
-.entry-kcal small { font-size: 13px; color: var(--muted); }
+.entry-kcal { font-size: 16px; text-align: right; white-space: nowrap; text-shadow: 1px 0 0 currentColor; }
+.entry-kcal small { font-size: 16px; color: var(--muted); text-shadow: none; }
 .entry .icon-btn { color: var(--muted); }
 .entry .icon-btn:hover { color: var(--red); }
 
@@ -354,8 +340,8 @@ button { cursor: pointer; }
 }
 .portion:hover { background: var(--bg); }
 .portion .p-label { font-family: var(--font-thai); }
-.portion .p-kcal { font-family: "Pixelify Sans", monospace; font-size: 22px; line-height: 1.2; }
-.portion .p-kcal small { font-size: 13px; }
+.portion .p-kcal { font-family: var(--num); font-size: 32px; line-height: 1.1; text-shadow: 2px 0 0 currentColor; }
+.portion .p-kcal small { font-size: 16px; text-shadow: none; }
 .portion.on { background: var(--ink); color: var(--panel); }
 .macro-line { font-family: var(--font-thai); color: var(--ink-soft); text-align: center; margin: 18px 0 8px; }
 .sheet-foot { margin-top: 14px; }
@@ -370,7 +356,7 @@ button { cursor: pointer; }
 
 /* goal */
 .goal-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 4px; }
-.goal-grid .portion .p-kcal { font-size: 24px; }
+.goal-grid .portion .p-kcal { font-size: 32px; }
 .goal-note { font-family: var(--font-thai); color: var(--muted); margin-top: 18px; text-align: center; }
 
 /* photo */
@@ -397,20 +383,20 @@ button { cursor: pointer; }
 .ai-top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
 .ai-name { font-family: var(--font-thai); }
 .ai-portion { font-family: var(--font-thai); color: var(--muted); }
-.ai-kcal { font-family: "Pixelify Sans", monospace; font-size: 30px; line-height: 1; white-space: nowrap; }
-.ai-kcal small { font-size: 14px; color: var(--muted); }
+.ai-kcal { font-family: var(--num); font-size: 32px; line-height: 1; white-space: nowrap; text-shadow: 2px 0 0 currentColor; }
+.ai-kcal small { font-size: 16px; color: var(--muted); text-shadow: none; }
 .ai-macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; font-family: var(--font-thai); }
 .ai-macros div { background: var(--bg); padding: 4px 8px; }
-.ai-macros b { font-family: "Pixelify Sans", monospace; font-weight: 400; font-size: 18px; display: block; line-height: 1.2; }
+.ai-macros b { font-family: var(--num); font-weight: 400; font-size: 16px; display: block; line-height: 1.4; text-shadow: 1px 0 0 currentColor; }
 .ai-macros span { color: var(--ink-soft); }
 .ai-sizes { display: flex; gap: 12px; flex-wrap: wrap; padding: 4px; }
 .ai-sizes .chip { padding: 4px 10px; }
 .ai-total { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--font-thai); margin: 20px 4px 4px; }
-.ai-total .num { font-size: 28px; }
-.conf { font-family: var(--font-thai); font-size: 12px; padding: 2px 6px; background: var(--bg); color: var(--ink-soft); margin-left: 6px; white-space: nowrap; }
+.ai-total .num { font-size: 32px; text-shadow: 2px 0 0 currentColor; }
+.conf { font-family: var(--font-thai); font-size: 16px; padding: 2px 6px; background: var(--bg); color: var(--ink-soft); margin-left: 6px; white-space: nowrap; }
 .conf.low { background: #ffe1d0; color: #a2401a; }
 .notice { background: #fff4d6; padding: 14px 16px; font-family: var(--font-thai); margin: 4px 4px 18px; }
-.notice code { font-family: "Pixelify Sans", monospace; background: var(--panel); padding: 0 4px; }
+.notice code { font-family: var(--num); background: var(--panel); padding: 0 4px; }
 .stack { display: grid; gap: 8px; }
 
 /* ---------- toast ---------- */

@@ -48,7 +48,6 @@ npm start
 
 ## ฟอนต์
 
-- [Pixelify Sans](https://fonts.google.com/specimen/Pixelify+Sans) สำหรับตัวอังกฤษและตัวเลข (SIL OFL 1.1)
-- [GNU Unifont](https://unifoundry.com/unifont/) ตัดเฉพาะอักษรไทยและอังกฤษ สำหรับภาษาไทย (SIL OFL 1.1)
+ใช้ [GNU Unifont](https://unifoundry.com/unifont/) (SIL OFL 1.1) ตัวเดียวทั้งไทย อังกฤษ และตัวเลข ตัดเหลือเฉพาะตัวอักษรที่ใช้ ขนาดตัวอักษรใช้แค่ 16/32/48/64px เพื่อให้พิกเซลคม
 
 ค่าแคลอรีทั้งหมดเป็นค่าประมาณ ไม่ใช่คำแนะนำทางการแพทย์

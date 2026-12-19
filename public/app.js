@@ -70,7 +70,7 @@ function render() {
   $("logTitle").textContent = viewDate === todayKey() ? "มื้อของวันนี้" : `มื้อของ${dayLabel(viewDate)}`;
 
   $("remainLabel").textContent = over ? "เกินเป้ามาแล้ว" : "เหลือกินได้อีก";
-  $("remainNum").textContent = fmt(Math.abs(remain));
+  $("remainNum").innerHTML = fmt(Math.abs(remain)).replace(",", '<span class="sep">,</span>');
   document.querySelector(".summary").classList.toggle("over", over);
   $("eatenNum").textContent = fmt(tot.kcal);
   $("goalNum").textContent = fmt(goal);
@@ -89,7 +89,7 @@ function render() {
   const macro = (name, key, color) => {
     const pct = Math.min(100, (tot[key] / tgt[key]) * 100);
     return `<div class="macro"><div class="m-name">${name}</div>
-      <div class="m-val">${fmt(tot[key])}<small>/${fmt(tgt[key])}g</small></div>
+      <div class="m-val">${fmt(tot[key])}<small>จาก ${fmt(tgt[key])}g</small></div>
       <div class="mbar"><i style="width:${pct}%;background:${color}"></i></div></div>`;
   };
   $("macros").innerHTML = macro("โปรตีน", "p", "var(--red)") + macro("คาร์บ", "c", "var(--blue)") + macro("ไขมัน", "f", "var(--yellow)");
@@ -120,10 +120,6 @@ function render() {
   $("quickChips").innerHTML = quick.map((f) => `<button class="chip" data-food="${f.id}">${catIcon(f.cat, 16)}${esc(f.name)}</button>`).join("");
   $("quickWrap").querySelector(".mini-title").textContent = state.recent.length ? "กินบ่อย แตะเพื่อเพิ่มเร็วๆ" : "เมนูยอดนิยม แตะเพื่อเพิ่มเร็วๆ";
 
-  // photo button badge
-  const pb = $("photoBtn");
-  pb.querySelector(".badge")?.remove();
-  if (!aiReady) pb.insertAdjacentHTML("beforeend", `<span class="badge">AI ปิด</span>`);
 }
 
 /* ================= entries ================= */
