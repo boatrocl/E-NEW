@@ -459,3 +459,9 @@ button { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* photo recognizer */
+.dl-bar { width: min(260px, 80%); height: 16px; background: var(--bg); box-shadow: 0 0 0 4px var(--ink); }
+.dl-bar i { display: block; height: 100%; width: 0; background: var(--green); transition: width .2s steps(4); }
+.guess-top { background: #eef7e6; }
+.guess-top .conf { background: var(--green); color: #fff; }

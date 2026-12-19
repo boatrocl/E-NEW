@@ -4,7 +4,8 @@
   "description": "E-NEW: Thai calorie tracker web app with a retro pixel-art look",
   "scripts": {
     "start": "node server.mjs",
-    "fonts": "node scripts/build-fonts.mjs"
+    "fonts": "node scripts/build-fonts.mjs",
+    "vision": "npm install --no-save @huggingface/transformers@4.3.2 && node scripts/build-clip.mjs"
   },
   "type": "commonjs",
   "dependencies": {

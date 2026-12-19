@@ -1,5 +1,6 @@
 import { FOODS, CATEGORIES, POPULAR, portionsFor, searchFoods } from "./foods.js";
 import { icon, catIcon, face } from "./icons.js";
+import { recognize, modelCached, MODEL_MB } from "./vision.js";
 
 /* ================= state ================= */
 const STORE_KEY = "enew.v1";
@@ -151,7 +152,7 @@ function render() {
         ${groups[m].map((e) => `
           <div class="entry">
             <div class="entry-ico">${catIcon(e.cat, 24)}</div>
-            <div><div class="entry-name">${esc(e.name)}</div><div class="entry-sub">${esc(e.label)}${e.src === "ai" ? " · จากรูป" : e.src === "ai-text" ? " · AI ประเมิน" : ""}</div></div>
+            <div><div class="entry-name">${esc(e.name)}</div><div class="entry-sub">${esc(e.label)}${e.src === "ai" || e.src === "photo" ? " · จากรูป" : e.src === "ai-text" ? " · AI ประเมิน" : ""}</div></div>
             <div class="entry-kcal num">${fmt(e.kcal)}<small> kcal</small></div>
             <button class="icon-btn" data-del="${e.id}" aria-label="ลบ ${esc(e.name)}">${icon("close", 16)}</button>
           </div>`).join("")}
@@ -299,7 +300,7 @@ function openSearch(initialQuery = "", push = false) {
 }
 
 /* ---------- portion picker ---------- */
-function openPortion(food, push = false) {
+function openPortion(food, push = false, src = "db") {
   const opts = portionsFor(food);
   let sel = 1;
   let meal = defaultMeal();
@@ -316,11 +317,11 @@ function openPortion(food, push = false) {
           </button>`).join("")}</div>
         <div class="macro-line">โปรตีน ${r1(food.p * o.m)}g · คาร์บ ${r1(food.c * o.m)}g · ไขมัน ${r1(food.f * o.m)}g</div>
         ${mealChips(meal)}
-        <div class="sheet-foot"><button class="btn btn-green btn-block" id="addIt">${icon("plus", 20)}<span>เพิ่มในมื้อ${meal}${fmt(food.kcal * o.m)} kcal</span></button></div>`;
+        <div class="sheet-foot"><button class="btn btn-green btn-block" id="addIt">${icon("plus", 20)}<span>เพิ่มในมื้อ${meal} · ${fmt(food.kcal * o.m)} kcal</span></button></div>`;
       body.querySelectorAll(".portion").forEach((b) => (b.onclick = () => { sel = +b.dataset.i; draw(); }));
       wireMealChips(body, (m) => { meal = m; draw(); });
       body.querySelector("#addIt").onclick = () => {
-        addEntry({ name: food.name, label: o.label, cat: food.cat, foodId: food.id, src: "db", meal, kcal: food.kcal * o.m, p: food.p * o.m, c: food.c * o.m, f: food.f * o.m });
+        addEntry({ name: food.name, label: o.label, cat: food.cat, foodId: food.id, src, meal, kcal: food.kcal * o.m, p: food.p * o.m, c: food.c * o.m, f: food.f * o.m });
         closeSheet();
         toast(`เพิ่ม ${food.name} ในมื้อ${meal}แล้ว`);
       };
@@ -454,28 +455,88 @@ function openProfile({ first = false } = {}) {
 }
 
 /* ---------- photo ---------- */
-function openNoAi() {
-  openSheet("ถ่ายรูปอาหาร", (body) => {
-    body.innerHTML = `
-      <div class="notice">ตอนนี้ยังไม่ได้เชื่อม AI วิเคราะห์รูป<br>ใส่ API key ในไฟล์ <code>.env</code> ของโปรเจกต์ แล้วรีสตาร์ตเซิร์ฟเวอร์ ปุ่มนี้จะใช้ได้ทันที</div>
-      <button class="btn btn-secondary btn-block" id="goSearch">${icon("search", 20)}<span>เลือกเมนูเองแทน</span></button>`;
-    body.querySelector("#goSearch").onclick = () => openSearch();
-  });
-}
-
-$("photoBtn").onclick = () => (aiReady ? $("fileInput").click() : openNoAi());
+// Recognition runs in this browser (vision.js), so it is free and the photo
+// never leaves the phone. It suggests 3 dishes from the list; the user taps one
+// and picks the portion as usual.
+$("photoBtn").onclick = () => $("fileInput").click();
 $("fileInput").addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
   e.target.value = "";
   if (!file) return;
   let dataUrl;
   try {
-    dataUrl = await shrink(file);
+    dataUrl = await shrink(file, 640);
   } catch {
     return toast("เปิดรูปนี้ไม่ได้ ลองรูปอื่นนะ");
   }
-  analyzePhoto(dataUrl);
+  openPhoto(dataUrl);
 });
+
+function openPhoto(dataUrl) {
+  const photo = `<div class="photo-wrap"><img src="${dataUrl}" alt="รูปอาหารที่เลือก"></div>`;
+  let result = null; // kept so "back" from the portion screen does not re-run
+  let agreed = modelCached();
+
+  openSheet("ผลจากรูป", (body) => {
+    const manual = (extra = "") => `<div class="stack">${extra}
+      <button class="btn btn-ghost btn-block" id="manual">${icon("search", 20)}<span>เลือกเมนูเอง</span></button></div>`;
+    const wireManual = () => {
+      body.querySelector("#manual").onclick = () => openSearch("", true);
+      body.querySelector("#retry")?.addEventListener("click", () => { closeSheet(); $("fileInput").click(); });
+    };
+    const retryBtn = `<button class="btn btn-primary btn-block" id="retry">${icon("camera", 20)}<span>ถ่ายใหม่</span></button>`;
+
+    const showResult = () => {
+      const foods = result.top.map((t) => FOODS.find((f) => f.id === t.id)).filter(Boolean);
+      body.innerHTML = photo + `
+        ${result.notFood ? `<div class="notice">ไม่ค่อยเห็นอาหารในรูปนี้ ถ้าใช่ก็เลือกจากด้านล่างได้</div>` : ""}
+        <div class="list-label">เมนูนี้คืออะไร? แตะเพื่อเลือก</div>
+        <div class="food-list guess-list">${foods.map((f, i) => `
+          <button class="food-row${i === 0 ? " guess-top" : ""}" data-food="${f.id}">
+            <span class="entry-ico">${catIcon(f.cat, 24)}</span>
+            <span><span class="entry-name">${esc(f.name)}</span>${i === 0 ? `<span class="conf high">น่าจะใช่</span>` : ""}<br><span class="entry-sub">1 ${f.unit}</span></span>
+            <span class="entry-kcal num">${fmt(f.kcal)}<small> kcal</small></span></button>`).join("")}</div>
+        <p class="center"><button class="text-btn" id="none">ไม่ใช่ทั้ง 3 อย่าง</button></p>`;
+      body.querySelectorAll("[data-food]").forEach((b) => (b.onclick = () =>
+        openPortion(FOODS.find((f) => f.id === b.dataset.food), true, "photo")));
+      body.querySelector("#none").onclick = () => openSearch("", true);
+    };
+
+    const run = async () => {
+      const first = !modelCached();
+      body.innerHTML = photo.replace("</div>", `<div class="scan-line"></div></div>`) + `
+        <div class="loading"><div class="loader"><i></i><i></i><i></i></div>
+        <div id="vstatus">${first ? "กำลังโหลดตัวจำอาหาร..." : "กำลังดูว่าเป็นอาหารอะไร..."}</div>
+        ${first ? `<div class="dl-bar"><i id="vbar"></i></div>` : ""}</div>`;
+      try {
+        result = await recognize(await (await fetch(dataUrl)).blob(), (loaded, total) => {
+          const bar = body.querySelector("#vbar");
+          if (bar) bar.style.width = Math.round((loaded / total) * 100) + "%";
+          const st = body.querySelector("#vstatus");
+          if (st) st.textContent = loaded >= total ? "กำลังดูว่าเป็นอาหารอะไร..." : `กำลังโหลดตัวจำอาหาร ${Math.floor(loaded / 1048576)}/${Math.ceil(total / 1048576)} MB`;
+        });
+      } catch {
+        if (!body.isConnected) return;
+        body.innerHTML = photo + `<div class="notice">โหลดตัวจำอาหารไม่สำเร็จ เช็กอินเทอร์เน็ตแล้วลองใหม่ (ต้องต่อเน็ตแค่ครั้งแรก)</div>` + manual(retryBtn);
+        return wireManual();
+      }
+      if (!body.isConnected || $("sheetBackdrop").hidden) return;
+      showResult();
+    };
+
+    if (result) return showResult();
+    if (!agreed) {
+      // first time: the model is a one-off download, so ask before using data
+      body.innerHTML = photo + `
+        <div class="notice">ครั้งแรกต้องโหลดตัวจำอาหารประมาณ ${MODEL_MB} MB (ครั้งเดียว แนะนำต่อ Wi-Fi)<br>หลังจากนั้นใช้ได้แม้ไม่มีเน็ต และรูปจะไม่ถูกส่งออกจากเครื่อง</div>` +
+        manual(`<button class="btn btn-primary btn-block" id="dl">${icon("check", 20)}<span>โหลดเลย</span></button>`);
+      wireManual();
+      body.querySelector("#dl").onclick = () => { agreed = true; run(); };
+      return;
+    }
+    run();
+  });
+}
 
 function shrink(file, max = 1024) {
   return new Promise((resolve, reject) => {
@@ -497,7 +558,7 @@ function shrink(file, max = 1024) {
 const ERR_TEXT = {
   no_key: "ยังไม่ได้ใส่ API key",
   bad_key: "API key ไม่ถูกต้อง ลองตรวจไฟล์ .env อีกครั้ง",
-  rate_limited: "ส่งรูปถี่ไป รอสักครู่แล้วลองใหม่",
+  rate_limited: "ใช้ถี่ไป รอสักครู่แล้วลองใหม่",
   offline: "เชื่อมต่อ AI ไม่ได้ เช็กอินเทอร์เน็ต",
   refused: "AI วิเคราะห์รูปนี้ไม่ได้",
 };
@@ -526,15 +587,6 @@ function runAi({ title, endpoint, payload, header, loadingHeader, loadingText, m
     if (!body.isConnected || $("sheetBackdrop").hidden) return;
     showAiResult(body, header, data, mode);
   }, { push });
-}
-
-function analyzePhoto(dataUrl) {
-  const photo = `<div class="photo-wrap"><img src="${dataUrl}" alt="รูปอาหารที่เลือก"></div>`;
-  runAi({
-    title: "ผลจากรูป", endpoint: "/api/analyze", payload: { image: dataUrl }, mode: "photo",
-    header: photo, loadingHeader: photo.replace("</div>", `<div class="scan-line"></div></div>`),
-    loadingText: "กำลังดูว่าเป็นอาหารอะไร...",
-  });
 }
 
 function estimateText(text) {
@@ -611,7 +663,7 @@ function showAiResult(body, photo, data, mode = "photo") {
       chosen.forEach((it) => addEntry({
         name: it.name_th,
         label: it.m === 1 ? it.portion_th : `${it.portion_th} (${SIZES.find((s) => s.m === it.m).l})`,
-        cat: guessCat(it.name_th), src: mode === "photo" ? "ai" : "ai-text", meal,
+        cat: guessCat(it.name_th), src: "ai-text", meal,
         kcal: it.kcal * it.m, p: it.protein_g * it.m, c: it.carbs_g * it.m, f: it.fat_g * it.m,
       }));
       closeSheet();
@@ -650,3 +702,4 @@ $("quickChips").addEventListener("click", (e) => {
 render();
 if (!state.profile && !state.profileSkipped) openProfile({ first: true });
 fetch("/api/status").then((r) => r.json()).then((s) => { aiReady = !!s.ai; render(); }).catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
