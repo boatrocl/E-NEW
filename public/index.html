@@ -26,14 +26,19 @@
 
   <main class="layout">
     <section class="card summary" aria-label="สรุปวันนี้">
-      <div class="remain-label" id="remainLabel">เหลือกินได้อีก</div>
-      <div class="remain"><span class="big num" id="remainNum">0</span><span class="unit">kcal</span></div>
+      <div class="summary-top">
+        <div>
+          <div class="remain-label" id="remainLabel">เหลือกินได้อีก</div>
+          <div class="remain"><span class="big num" id="remainNum">0</span><span class="unit">kcal</span></div>
+        </div>
+        <div class="mood" id="mood" aria-live="polite"></div>
+      </div>
 
       <div class="hp" id="hpBar" role="progressbar" aria-valuemin="0"></div>
 
       <div class="hp-legend">
         <span>กินแล้ว <b class="num" id="eatenNum">0</b></span>
-        <button class="link-btn" id="goalBtn"><span id="goalIcon"></span> เป้า <b class="num" id="goalNum">2000</b></button>
+        <button class="link-btn" id="goalBtn" aria-label="แก้ข้อมูลของฉันและเป้าหมาย"><span id="goalIcon"></span> เป้า <b class="num" id="goalNum">2000</b></button>
       </div>
 
       <div class="macros" id="macros"></div>

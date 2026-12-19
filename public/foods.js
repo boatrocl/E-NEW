@@ -137,6 +137,7 @@ export function searchFoods(q) {
     let score = -1;
     if (name.startsWith(n)) score = 3;
     else if (name.includes(n)) score = 2;
+    else if (n.length >= 3 && n.includes(name)) score = 1.5; // "ก๋วยเตี๋ยวต้มยำหมูเด้ง" -> ก๋วยเตี๋ยวต้มยำ
     else if (norm(f.aliases).includes(n)) score = 1;
     if (score >= 0) scored.push([score, f]);
   }

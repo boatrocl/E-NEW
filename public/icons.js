@@ -266,4 +266,40 @@ export function icon(name, size = 24, cls = "") {
   return `<svg class="px-icon ${cls}" width="${size}" height="${size}" viewBox="0 0 12 12" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">${cache[name]}</svg>`;
 }
 
-export const catIcon = (cat, size, cls) => icon(CAT_ICON[cat] || "dish", size, cls);
+// 16x16 pixel faces for the daily summary: "happy" (within target), "sad" (over), "idle" (nothing logged).
+const FACE_COLORS = { o: "#feae34", "#": "#2b2235", e: "#2b2235", c: "#f58aa0", t: "#29adff", s: "#ffd27a" };
+function faceGrid(kind) {
+  const N = 16;
+  const g = Array.from({ length: N }, () => Array(N).fill("."));
+  const inside = (x, y) => Math.hypot(x - 7.5, y - 7.5) <= 7.4;
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      if (!inside(x, y)) continue;
+      const edge = !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1);
+      g[y][x] = edge ? "#" : "o";
+    }
+  const set = (ch, pts) => pts.forEach(([x, y]) => (g[y][x] = ch));
+  set("s", [[4, 3], [5, 3], [3, 4]]); // shine
+  set("e", [[5, 5], [5, 6], [10, 5], [10, 6]]); // eyes
+  if (kind === "happy") {
+    set("c", [[3, 8], [12, 8]]);
+    set("e", [[4, 9], [5, 10], [6, 11], [7, 11], [8, 11], [9, 11], [10, 10], [11, 9]]);
+  } else if (kind === "sad") {
+    set("e", [[4, 4], [11, 4]]); // worried brows
+    set("t", [[4, 8], [4, 9]]); // tear
+    set("e", [[4, 12], [5, 11], [6, 10], [7, 10], [8, 10], [9, 10], [10, 11], [11, 12]]);
+  } else {
+    set("e", [[5, 10], [6, 10], [7, 10], [8, 10], [9, 10], [10, 10]]);
+  }
+  return g;
+}
+export function face(kind, size = 64) {
+  const g = faceGrid(kind);
+  let rects = "";
+  g.forEach((row, y) => row.forEach((ch, x) => {
+    if (ch !== ".") rects += `<rect x="${x}" y="${y}" width="1" height="1" fill="${FACE_COLORS[ch]}"/>`;
+  }));
+  return `<svg class="px-icon" width="${size}" height="${size}" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
+}
+
+export const catIcon =(cat, size, cls) => icon(CAT_ICON[cat] || "dish", size, cls);

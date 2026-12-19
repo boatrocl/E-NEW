@@ -1,5 +1,5 @@
 import { FOODS, CATEGORIES, POPULAR, portionsFor, searchFoods } from "./foods.js";
-import { icon, catIcon } from "./icons.js";
+import { icon, catIcon, face } from "./icons.js";
 
 /* ================= state ================= */
 const STORE_KEY = "enew.v1";
@@ -10,9 +10,9 @@ let aiReady = false;
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (s && s.days) return { goal: 2000, recent: [], ...s };
+    if (s && s.days) return { goal: 2000, recent: [], profile: null, macros: null, ...s };
   } catch {}
-  return { goal: 2000, days: {}, recent: [] };
+  return { goal: 2000, days: {}, recent: [], profile: null, macros: null };
 }
 function save() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
 
@@ -44,9 +44,44 @@ function mealOf(ts) {
   if (h >= 4 && h < 10.5) return "เช้า";
   if (h >= 10.5 && h < 15) return "กลางวัน";
   if (h >= 15 && h < 21) return "เย็น";
-  return "มื้อดึก";
+  return "ของว่าง";
 }
-const MEAL_ORDER = ["เช้า", "กลางวัน", "เย็น", "มื้อดึก"];
+const MEAL_ORDER = ["เช้า", "กลางวัน", "เย็น", "ของว่าง"];
+const mealOfEntry = (e) => (MEAL_ORDER.includes(e.meal) ? e.meal : mealOf(e.t));
+// default meal for a new entry: by clock today, lunch on past days
+const defaultMeal = () => (viewDate === todayKey() ? mealOf(Date.now()) : "กลางวัน");
+
+// meal picker shown on every "save" screen
+function mealChips(selected) {
+  return `<div class="meal-pick"><span class="meal-pick-label">บันทึกเป็นมื้อ</span>
+    <div class="chips">${MEAL_ORDER.map((m) => `<button class="chip${m === selected ? " on" : ""}" data-meal="${m}">${m}</button>`).join("")}</div></div>`;
+}
+function wireMealChips(root, onPick) {
+  root.querySelectorAll("[data-meal]").forEach((b) => (b.onclick = () => onPick(b.dataset.meal)));
+}
+
+/* ================= targets (Mifflin-St Jeor) ================= */
+const ACTIVITY = [
+  { id: "low", label: "นั่งทั้งวัน", sub: "ไม่ค่อยออกกำลัง", f: 1.2 },
+  { id: "mid", label: "ออกกำลังบ้าง", sub: "1-3 วัน/สัปดาห์", f: 1.375 },
+  { id: "high", label: "ออกกำลังบ่อย", sub: "4+ วัน/สัปดาห์", f: 1.55 },
+];
+const AIMS = [
+  { id: "lose", label: "ลดน้ำหนัก", adj: -400 },
+  { id: "keep", label: "คงน้ำหนัก", adj: 0 },
+  { id: "gain", label: "เพิ่มน้ำหนัก", adj: 300 },
+];
+function calcTargets(p) {
+  const bmr = 10 * p.weight + 6.25 * p.height - 5 * p.age + (p.sex === "m" ? 5 : -161);
+  const tdee = bmr * (ACTIVITY.find((a) => a.id === p.activity) || ACTIVITY[0]).f;
+  const aim = AIMS.find((a) => a.id === p.aim) || AIMS[1];
+  const floor = p.sex === "m" ? 1500 : 1200; // don't suggest less than this
+  const kcal = Math.round(Math.max(floor, tdee + aim.adj) / 10) * 10;
+  const protein = Math.round(p.weight * (p.aim === "keep" ? 1.2 : 1.6));
+  const fat = Math.round((kcal * 0.28) / 9);
+  const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
+  return { kcal, p: protein, c: carbs, f: fat, bmr: Math.round(bmr), tdee: Math.round(tdee) };
+}
 
 /* ================= static icons ================= */
 $("brandIcon").innerHTML = icon("bowl", 32);
@@ -84,8 +119,18 @@ function render() {
   hp.setAttribute("aria-valuenow", Math.round(tot.kcal));
   hp.innerHTML = Array.from({ length: 20 }, (_, i) => `<i class="${i < filled ? "on" : ""}"></i>`).join("");
 
-  // macro targets from goal: 20% protein, 50% carbs, 30% fat
-  const tgt = { p: (goal * 0.2) / 4, c: (goal * 0.5) / 4, f: (goal * 0.3) / 9 };
+  // daily mood: smile within target, sad when over, plain face before anything is logged
+  const mood = !list.length ? "idle" : over ? "sad" : "happy";
+  const moodText = {
+    idle: viewDate === todayKey() ? "เริ่มบันทึกกันเลย" : "วันนี้ไม่ได้บันทึก",
+    happy: "ยังอยู่ในเป้า",
+    sad: `เกินไป ${fmt(-remain)}`,
+  }[mood];
+  $("mood").innerHTML = `${face(mood, 64)}<span>${moodText}</span>`;
+  $("mood").className = "mood " + mood;
+
+  // macro targets: from the profile if set, else 20% protein, 50% carbs, 30% fat of the goal
+  const tgt = state.macros || { p: (goal * 0.2) / 4, c: (goal * 0.5) / 4, f: (goal * 0.3) / 9 };
   const macro = (name, key, color) => {
     const pct = Math.min(100, (tot[key] / tgt[key]) * 100);
     return `<div class="macro"><div class="m-name">${name}</div>
@@ -99,19 +144,26 @@ function render() {
     $("logList").innerHTML = `<div class="empty">${icon("bowl", 64)}<div>ยังไม่ได้บันทึกอะไรเลย<br>กด <b>ถ่ายรูปอาหาร</b> หรือ <b>เลือกเมนู</b> ได้เลย</div></div>`;
   } else {
     const groups = {};
-    list.forEach((e) => (groups[mealOf(e.t)] ||= []).push(e));
+    list.forEach((e) => (groups[mealOfEntry(e)] ||= []).push(e));
     $("logList").innerHTML = MEAL_ORDER.filter((m) => groups[m]).map((m) => {
       const sum = groups[m].reduce((a, e) => a + e.kcal, 0);
       return `<div class="meal"><div class="meal-head"><span>${m}</span><span class="num">${fmt(sum)} kcal</span></div>
         ${groups[m].map((e) => `
           <div class="entry">
             <div class="entry-ico">${catIcon(e.cat, 24)}</div>
-            <div><div class="entry-name">${esc(e.name)}</div><div class="entry-sub">${esc(e.label)}${e.src === "ai" ? " · จากรูป" : ""}</div></div>
+            <div><div class="entry-name">${esc(e.name)}</div><div class="entry-sub">${esc(e.label)}${e.src === "ai" ? " · จากรูป" : e.src === "ai-text" ? " · AI ประเมิน" : ""}</div></div>
             <div class="entry-kcal num">${fmt(e.kcal)}<small> kcal</small></div>
             <button class="icon-btn" data-del="${e.id}" aria-label="ลบ ${esc(e.name)}">${icon("close", 16)}</button>
           </div>`).join("")}
       </div>`;
-    }).join("");
+    }).join("") + `
+      <div class="day-total ${mood}">
+        ${face(mood, 32)}
+        <div class="day-total-body">
+          <div class="day-total-head"><span>รวมทั้งวัน</span><span class="day-total-num num"><b>${fmt(tot.kcal)}</b><small> / ${fmt(goal)} kcal</small></span></div>
+          <div class="entry-sub">${over ? "เกินเป้าไปนิด พรุ่งนี้ค่อยว่ากันใหม่" : "อยู่ในเป้า ทำได้ดีมาก"}</div>
+        </div>
+      </div>`;
   }
 
   // quick add: recent foods, else popular
@@ -125,7 +177,7 @@ function render() {
 /* ================= entries ================= */
 function addEntry(e) {
   const t = viewDate === todayKey() ? Date.now() : new Date(viewDate + "T12:00").getTime();
-  const entry = { id: Math.random().toString(36).slice(2, 10), t, ...e, kcal: Math.round(e.kcal), p: r1(e.p), c: r1(e.c), f: r1(e.f) };
+  const entry = { id: Math.random().toString(36).slice(2, 10), t, meal: defaultMeal(), ...e, kcal: Math.round(e.kcal), p: r1(e.p), c: r1(e.c), f: r1(e.f) };
   (state.days[viewDate] ||= []).push(entry);
   if (e.foodId) state.recent = [e.foodId, ...state.recent.filter((x) => x !== e.foodId)].slice(0, 12);
   save();
@@ -193,13 +245,22 @@ function openSearch(initialQuery = "", push = false) {
         <span class="entry-kcal num">${fmt(f.kcal)}<small> kcal</small></span></button>`;
     const customBtn = (name) => `<p class="center"><button class="text-btn" id="customBtn">ไม่เจอเมนูนี้? กรอกเองแบบง่ายๆ</button></p>`;
 
+    // free text: let the AI estimate whatever was typed
+    const aiRow = (text) => `<button class="food-row ai-row" id="aiEst">
+        <span class="entry-ico">${icon("flame", 24)}</span>
+        <span><span class="entry-name">"${esc(text)}"</span><br><span class="entry-sub">ให้ AI ประเมินแคลจากชื่อที่พิมพ์</span></span>
+        <span class="ai-go">${icon("right", 20)}</span></button>`;
+
     const draw = () => {
       let html = "";
-      if (query.trim()) {
-        const found = searchFoods(query).filter((f) => !cat || f.cat === cat);
-        html = found.length
-          ? `<div class="food-list">${found.slice(0, 30).map(row).join("")}</div>`
-          : `<div class="empty">${icon("search", 48)}<div>ไม่เจอ "${esc(query)}"</div></div>`;
+      const text = query.trim();
+      if (text) {
+        const found = searchFoods(text).filter((f) => !cat || f.cat === cat);
+        const exact = found.some((f) => f.name === text);
+        if (aiReady && text.length >= 2 && !exact) html += `<div class="food-list">${aiRow(text)}</div>`;
+        html += found.length
+          ? `${aiReady && !exact ? '<div class="list-label">หรือเลือกจากรายการ</div>' : ""}<div class="food-list">${found.slice(0, 30).map(row).join("")}</div>`
+          : aiReady ? "" : `<div class="empty">${icon("search", 48)}<div>ไม่เจอ "${esc(text)}" ในรายการ</div></div>`;
       } else if (cat) {
         html = `<div class="food-list">${FOODS.filter((f) => f.cat === cat).map(row).join("")}</div>`;
       } else {
@@ -210,9 +271,17 @@ function openSearch(initialQuery = "", push = false) {
       }
       results.innerHTML = html + customBtn();
       results.querySelector("#customBtn").onclick = () => openCustom(query.trim());
+      const est = results.querySelector("#aiEst");
+      if (est) est.onclick = () => estimateText(query.trim());
     };
 
     q.addEventListener("input", () => { query = q.value; draw(); });
+    q.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || !query.trim()) return;
+      const found = searchFoods(query.trim());
+      if (found[0]?.name === query.trim()) openPortion(found[0], true);
+      else if (aiReady) estimateText(query.trim());
+    });
     body.querySelector("#cats").addEventListener("click", (e) => {
       const b = e.target.closest("[data-cat]");
       if (!b) return;
@@ -233,6 +302,7 @@ function openSearch(initialQuery = "", push = false) {
 function openPortion(food, push = false) {
   const opts = portionsFor(food);
   let sel = 1;
+  let meal = defaultMeal();
   openSheet("ปริมาณที่กิน", (body) => {
     const draw = () => {
       const o = opts[sel];
@@ -245,12 +315,14 @@ function openPortion(food, push = false) {
             <span class="p-kcal">${fmt(food.kcal * p.m)}<small> kcal</small></span>
           </button>`).join("")}</div>
         <div class="macro-line">โปรตีน ${r1(food.p * o.m)}g · คาร์บ ${r1(food.c * o.m)}g · ไขมัน ${r1(food.f * o.m)}g</div>
-        <div class="sheet-foot"><button class="btn btn-green btn-block" id="addIt">${icon("plus", 20)}<span>เพิ่ม ${fmt(food.kcal * o.m)} kcal</span></button></div>`;
+        ${mealChips(meal)}
+        <div class="sheet-foot"><button class="btn btn-green btn-block" id="addIt">${icon("plus", 20)}<span>เพิ่มในมื้อ${meal}${fmt(food.kcal * o.m)} kcal</span></button></div>`;
       body.querySelectorAll(".portion").forEach((b) => (b.onclick = () => { sel = +b.dataset.i; draw(); }));
+      wireMealChips(body, (m) => { meal = m; draw(); });
       body.querySelector("#addIt").onclick = () => {
-        addEntry({ name: food.name, label: o.label, cat: food.cat, foodId: food.id, src: "db", kcal: food.kcal * o.m, p: food.p * o.m, c: food.c * o.m, f: food.f * o.m });
+        addEntry({ name: food.name, label: o.label, cat: food.cat, foodId: food.id, src: "db", meal, kcal: food.kcal * o.m, p: food.p * o.m, c: food.c * o.m, f: food.f * o.m });
         closeSheet();
-        toast(`เพิ่ม ${food.name} แล้ว`);
+        toast(`เพิ่ม ${food.name} ในมื้อ${meal}แล้ว`);
       };
     };
     draw();
@@ -259,6 +331,7 @@ function openPortion(food, push = false) {
 
 /* ---------- custom entry ---------- */
 function openCustom(name = "") {
+  let meal = defaultMeal();
   openSheet("กรอกเอง", (body) => {
     body.innerHTML = `
       <div class="form-grid">
@@ -271,7 +344,12 @@ function openCustom(name = "") {
           ${[["cP", "โปรตีน"], ["cC", "คาร์บ"], ["cF", "ไขมัน"]].map(([id, l]) => `<div><label class="form-label" for="${id}">${l} g</label><div class="field"><input id="${id}" type="number" inputmode="decimal" min="0" placeholder="0"></div></div>`).join("")}
         </div>
       </div>
+      ${mealChips(meal)}
       <div class="sheet-foot"><button class="btn btn-green btn-block" id="saveC">${icon("check", 20)}<span>บันทึก</span></button></div>`;
+    wireMealChips(body, (m) => {
+      meal = m;
+      body.querySelectorAll("[data-meal]").forEach((c) => c.classList.toggle("on", c.dataset.meal === m));
+    });
     body.querySelector("#more").onclick = (e) => { body.querySelector("#macroFields").hidden = false; e.target.remove(); };
     body.querySelector("#saveC").onclick = () => {
       const n = body.querySelector("#cName").value.trim();
@@ -279,7 +357,7 @@ function openCustom(name = "") {
       if (!n) return body.querySelector("#cName").focus();
       if (!(k >= 0)) return body.querySelector("#cKcal").focus();
       const v = (id) => parseFloat(body.querySelector(id).value) || 0;
-      addEntry({ name: n, label: "กรอกเอง", cat: "dish", src: "custom", kcal: k, p: v("#cP"), c: v("#cC"), f: v("#cF") });
+      addEntry({ name: n, label: "กรอกเอง", cat: guessCat(n), src: "custom", meal, kcal: k, p: v("#cP"), c: v("#cC"), f: v("#cF") });
       closeSheet();
       toast(`เพิ่ม ${n} แล้ว`);
     };
@@ -287,20 +365,91 @@ function openCustom(name = "") {
   }, { push: true });
 }
 
-/* ---------- goal ---------- */
-function openGoal() {
-  const choices = [1200, 1500, 1800, 2000, 2200, 2500, 2800, 3000, 3500];
-  openSheet("เป้าหมายต่อวัน", (body) => {
-    body.innerHTML = `
-      <div class="goal-grid">${choices.map((g) => `<button class="portion${g === state.goal ? " on" : ""}" data-g="${g}"><span class="p-kcal">${fmt(g)}</span><span class="p-label">kcal</span></button>`).join("")}</div>
-      <div class="goal-note">ไม่แน่ใจ? ผู้หญิงทั่วไปประมาณ 1,800<br>ผู้ชายทั่วไปประมาณ 2,200 kcal ต่อวัน</div>`;
-    body.querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => {
-      state.goal = +b.dataset.g;
-      save();
-      render();
-      closeSheet();
-      toast(`ตั้งเป้า ${fmt(state.goal)} kcal แล้ว`);
-    }));
+/* ---------- profile: sex, age, weight, height -> daily targets ---------- */
+const LIMITS = { age: [10, 100], weight: [25, 250], height: [100, 230] };
+function openProfile({ first = false } = {}) {
+  const p = { sex: "", age: "", weight: "", height: "", activity: "low", aim: "keep", ...(state.profile || {}) };
+  let step = "form";
+  openSheet(first ? "ยินดีต้อนรับ" : "ข้อมูลของฉัน", (body) => {
+    const drawForm = () => {
+      body.innerHTML = `
+        ${first ? `<div class="welcome">${face("happy", 48)}<div>กรอกข้อมูล 4 อย่าง<br>แล้วเราจะคำนวณว่าวันนึงควรกินกี่แคล</div></div>` : ""}
+        <div class="form-label">เพศ</div>
+        <div class="seg two">${[["m", "ชาย"], ["f", "หญิง"]].map(([v, l]) => `<button class="portion${p.sex === v ? " on" : ""}" data-sex="${v}"><span class="p-label">${l}</span></button>`).join("")}</div>
+        <div class="row3">
+          ${[["age", "อายุ", "ปี", "25"], ["weight", "น้ำหนัก", "กก.", "60"], ["height", "ส่วนสูง", "ซม.", "165"]].map(([k, l, u, ph]) => `
+            <div><label class="form-label" for="p_${k}">${l}</label>
+            <div class="field"><input id="p_${k}" data-k="${k}" type="number" inputmode="decimal" placeholder="${ph}" value="${esc(p[k])}"><span class="unit-s">${u}</span></div></div>`).join("")}
+        </div>
+        <div class="form-label">ขยับตัวแค่ไหน</div>
+        <div class="seg">${ACTIVITY.map((a) => `<button class="portion${p.activity === a.id ? " on" : ""}" data-act="${a.id}"><span class="p-label">${a.label}</span><span class="p-sub">${a.sub}</span></button>`).join("")}</div>
+        <div class="form-label">เป้าหมาย</div>
+        <div class="seg">${AIMS.map((a) => `<button class="portion${p.aim === a.id ? " on" : ""}" data-aim="${a.id}"><span class="p-label">${a.label}</span></button>`).join("")}</div>
+        <div class="form-error" id="pErr" hidden></div>
+        <div class="sheet-foot stack">
+          <button class="btn btn-primary btn-block" id="calc">${icon("flame", 20)}<span>คำนวณแคลที่ควรกิน</span></button>
+          ${first ? `<button class="text-btn" id="skip">ข้ามไปก่อน (ใช้ 2,000 kcal)</button>` : ""}
+        </div>`;
+      const pick = (attr, key) => body.querySelectorAll(`[data-${attr}]`).forEach((b) => (b.onclick = () => {
+        p[key] = b.dataset[attr];
+        body.querySelectorAll(`[data-${attr}]`).forEach((x) => x.classList.toggle("on", x === b));
+      }));
+      pick("sex", "sex"); pick("act", "activity"); pick("aim", "aim");
+      body.querySelectorAll("[data-k]").forEach((i) => (i.oninput = () => { p[i.dataset.k] = i.value; i.closest(".field").classList.remove("bad"); }));
+      body.querySelector("#calc").onclick = () => {
+        const err = body.querySelector("#pErr");
+        if (!p.sex) { err.hidden = false; err.textContent = "เลือกเพศก่อนนะ"; return; }
+        for (const k of ["age", "weight", "height"]) {
+          const v = parseFloat(p[k]);
+          const [lo, hi] = LIMITS[k];
+          if (!(v >= lo && v <= hi)) {
+            const inp = body.querySelector(`#p_${k}`);
+            inp.closest(".field").classList.add("bad");
+            inp.focus();
+            err.hidden = false;
+            err.textContent = `ใส่${{ age: "อายุ", weight: "น้ำหนัก", height: "ส่วนสูง" }[k]}ระหว่าง ${lo} ถึง ${hi}`;
+            return;
+          }
+          p[k] = v;
+        }
+        step = "result";
+        draw();
+      };
+      body.querySelector("#skip")?.addEventListener("click", () => {
+        state.profileSkipped = true;
+        save();
+        closeSheet();
+      });
+    };
+    const drawResult = () => {
+      const t = calcTargets(p);
+      body.innerHTML = `
+        <div class="result-head">ควรกินวันละประมาณ</div>
+        <div class="result-kcal"><span class="big num">${fmt(t.kcal).replace(",", '<span class="sep">,</span>')}</span><span class="unit">kcal</span></div>
+        <div class="ai-macros result-macros">
+          <div><span>โปรตีน</span><b>${t.p}g</b></div>
+          <div><span>คาร์บ</span><b>${t.c}g</b></div>
+          <div><span>ไขมัน</span><b>${t.f}g</b></div>
+        </div>
+        <p class="entry-sub center">ร่างกายใช้พลังงานพื้นฐาน ${fmt(t.bmr)} kcal รวมกิจกรรมแล้ว ${fmt(t.tdee)} kcal<br>${p.aim === "lose" ? "ลดลงวันละ 400 เพื่อลดน้ำหนักอย่างค่อยเป็นค่อยไป" : p.aim === "gain" ? "เพิ่มวันละ 300 เพื่อเพิ่มน้ำหนัก" : "เท่ากับที่ใช้ เพื่อคงน้ำหนัก"}</p>
+        <div class="sheet-foot stack">
+          <button class="btn btn-green btn-block" id="useIt">${icon("check", 20)}<span>ใช้เป้านี้</span></button>
+          <button class="text-btn" id="editIt">แก้ข้อมูล</button>
+        </div>
+        <p class="goal-note">เป็นค่าประมาณด้วยสูตร Mifflin-St Jeor ไม่ใช่คำแนะนำทางการแพทย์</p>`;
+      body.querySelector("#editIt").onclick = () => { step = "form"; draw(); };
+      body.querySelector("#useIt").onclick = () => {
+        state.profile = { sex: p.sex, age: p.age, weight: p.weight, height: p.height, activity: p.activity, aim: p.aim };
+        state.goal = t.kcal;
+        state.macros = { p: t.p, c: t.c, f: t.f };
+        save();
+        render();
+        closeSheet();
+        toast(`ตั้งเป้า ${fmt(t.kcal)} kcal แล้ว`);
+      };
+    };
+    const draw = () => { body.scrollTop = 0; step === "form" ? drawForm() : drawResult(); };
+    draw();
   });
 }
 
@@ -353,34 +502,53 @@ const ERR_TEXT = {
   refused: "AI วิเคราะห์รูปนี้ไม่ได้",
 };
 
-function analyzePhoto(dataUrl) {
-  const photo = `<div class="photo-wrap"><img src="${dataUrl}" alt="รูปอาหารที่เลือก"></div>`;
-  let cached = null; // keep the result so going "back" does not re-send the photo
-  openSheet("ผลจากรูป", async (body) => {
-    if (cached) return showAiResult(body, photo, cached);
-    body.innerHTML = photo.replace("</div>", `<div class="scan-line"></div></div>`) +
-      `<div class="loading"><div class="loader"><i></i><i></i><i></i></div><div>กำลังดูว่าเป็นอาหารอะไร...</div></div>`;
+// Runs one AI request inside a sheet: loading view, error view, then the result view.
+function runAi({ title, endpoint, payload, header, loadingHeader, loadingText, mode, push = false }) {
+  let cached = null; // keep the result so going "back" does not re-send the request
+  openSheet(title, async (body) => {
+    if (cached) return showAiResult(body, header, cached, mode);
+    body.innerHTML = loadingHeader + `<div class="loading"><div class="loader"><i></i><i></i><i></i></div><div>${loadingText}</div></div>`;
     let data;
     try {
-      const res = await fetch("/api/analyze", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ image: dataUrl }) });
+      const res = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
       data = await res.json();
       if (!res.ok) throw new Error(data.error || "error");
       cached = data;
     } catch (err) {
       if (!body.isConnected || $("sheetBackdrop").hidden) return;
-      body.innerHTML = photo + `<div class="notice">${ERR_TEXT[err.message] || "วิเคราะห์ไม่สำเร็จ ลองใหม่อีกครั้ง"}</div>
-        <div class="stack"><button class="btn btn-primary btn-block" id="retry">${icon("camera", 20)}<span>ลองรูปใหม่</span></button>
+      body.innerHTML = header + `<div class="notice">${ERR_TEXT[err.message] || "วิเคราะห์ไม่สำเร็จ ลองใหม่อีกครั้ง"}</div>
+        <div class="stack">${mode === "photo" ? `<button class="btn btn-primary btn-block" id="retry">${icon("camera", 20)}<span>ลองรูปใหม่</span></button>` : ""}
         <button class="btn btn-ghost btn-block" id="manual">${icon("search", 20)}<span>เลือกเมนูเอง</span></button></div>`;
-      body.querySelector("#retry").onclick = () => { closeSheet(); $("fileInput").click(); };
-      body.querySelector("#manual").onclick = () => openSearch();
+      body.querySelector("#retry")?.addEventListener("click", () => { closeSheet(); $("fileInput").click(); });
+      body.querySelector("#manual").onclick = () => openSearch("", true);
       return;
     }
     if (!body.isConnected || $("sheetBackdrop").hidden) return;
-    showAiResult(body, photo, data);
+    showAiResult(body, header, data, mode);
+  }, { push });
+}
+
+function analyzePhoto(dataUrl) {
+  const photo = `<div class="photo-wrap"><img src="${dataUrl}" alt="รูปอาหารที่เลือก"></div>`;
+  runAi({
+    title: "ผลจากรูป", endpoint: "/api/analyze", payload: { image: dataUrl }, mode: "photo",
+    header: photo, loadingHeader: photo.replace("</div>", `<div class="scan-line"></div></div>`),
+    loadingText: "กำลังดูว่าเป็นอาหารอะไร...",
   });
 }
 
-const SIZES = [{ l: "ครึ่ง", m: 0.5 }, { l: "ตามรูป", m: 1 }, { l: "พิเศษ", m: 1.5 }, { l: "2 เท่า", m: 2 }];
+function estimateText(text) {
+  const head = `<div class="typed">${icon("pencil", 16)}<span>"${esc(text)}"</span></div>`;
+  runAi({
+    title: "ประเมินจากชื่อ", endpoint: "/api/estimate", payload: { text }, mode: "text", push: true,
+    header: head, loadingHeader: head, loadingText: "กำลังประเมินแคล...",
+  });
+}
+
+const SIZE_SETS = {
+  photo: [{ l: "ครึ่ง", m: 0.5 }, { l: "ตามรูป", m: 1 }, { l: "พิเศษ", m: 1.5 }, { l: "2 เท่า", m: 2 }],
+  text: [{ l: "ครึ่ง", m: 0.5 }, { l: "ปกติ", m: 1 }, { l: "พิเศษ", m: 1.5 }, { l: "2 เท่า", m: 2 }],
+};
 const CONF = { high: "มั่นใจ", medium: "น่าจะใช่", low: "ไม่ค่อยแน่ใจ" };
 
 function guessCat(name) {
@@ -392,16 +560,18 @@ function guessCat(name) {
   return "dish";
 }
 
-function showAiResult(body, photo, data) {
+function showAiResult(body, photo, data, mode = "photo") {
+  const SIZES = SIZE_SETS[mode];
   if (!data.is_food || !data.items?.length) {
-    body.innerHTML = photo + `<div class="notice">ไม่เจออาหารในรูปนี้ ลองถ่ายให้เห็นจานชัดๆ อีกครั้ง</div>
-      <div class="stack"><button class="btn btn-primary btn-block" id="retry">${icon("camera", 20)}<span>ถ่ายใหม่</span></button>
+    body.innerHTML = photo + `<div class="notice">${mode === "photo" ? "ไม่เจออาหารในรูปนี้ ลองถ่ายให้เห็นจานชัดๆ อีกครั้ง" : "ไม่แน่ใจว่าเป็นอาหารอะไร ลองพิมพ์ชื่อเมนูให้ชัดขึ้น"}</div>
+      <div class="stack">${mode === "photo" ? `<button class="btn btn-primary btn-block" id="retry">${icon("camera", 20)}<span>ถ่ายใหม่</span></button>` : ""}
       <button class="btn btn-ghost btn-block" id="manual">${icon("search", 20)}<span>เลือกเมนูเอง</span></button></div>`;
-    body.querySelector("#retry").onclick = () => { closeSheet(); $("fileInput").click(); };
+    body.querySelector("#retry")?.addEventListener("click", () => { closeSheet(); $("fileInput").click(); });
     body.querySelector("#manual").onclick = () => openSearch("", true);
     return;
   }
   const items = data.items.map((it) => ({ ...it, m: 1, on: true }));
+  let meal = defaultMeal();
   const draw = () => {
     const total = items.filter((i) => i.on).reduce((a, i) => a + i.kcal * i.m, 0);
     body.innerHTML = photo + `
@@ -424,10 +594,12 @@ function showAiResult(body, photo, data) {
         </div>`).join("")}</div>
       ${data.note_th ? `<p class="entry-sub center">${esc(data.note_th)}</p>` : ""}
       <div class="ai-total"><span>รวม</span><span><b class="num">${fmt(total)}</b> kcal</span></div>
+      ${mealChips(meal)}
       <div class="sheet-foot stack">
-        <button class="btn btn-green btn-block" id="saveAi" ${total <= 0 && !items.some((i) => i.on) ? "disabled" : ""}>${icon("check", 20)}<span>บันทึกมื้อนี้</span></button>
+        <button class="btn btn-green btn-block" id="saveAi" ${!items.some((i) => i.on) ? "disabled" : ""}>${icon("check", 20)}<span>บันทึกเป็นมื้อ${meal}</span></button>
         <button class="text-btn" id="wrong">ไม่ใช่เมนูนี้? เลือกเอง</button>
       </div>`;
+    wireMealChips(body, (m) => { meal = m; const st = body.scrollTop; draw(); body.scrollTop = st; });
     body.querySelectorAll(".ai-sizes .chip").forEach((b) => (b.onclick = () => {
       const it = items[+b.dataset.i];
       if (b.dataset.off) it.on = !it.on;
@@ -439,11 +611,11 @@ function showAiResult(body, photo, data) {
       chosen.forEach((it) => addEntry({
         name: it.name_th,
         label: it.m === 1 ? it.portion_th : `${it.portion_th} (${SIZES.find((s) => s.m === it.m).l})`,
-        cat: guessCat(it.name_th), src: "ai",
+        cat: guessCat(it.name_th), src: mode === "photo" ? "ai" : "ai-text", meal,
         kcal: it.kcal * it.m, p: it.protein_g * it.m, c: it.carbs_g * it.m, f: it.fat_g * it.m,
       }));
       closeSheet();
-      toast(`บันทึก ${chosen.length} รายการแล้ว`);
+      toast(`บันทึกมื้อ${meal} ${chosen.length} รายการแล้ว`);
     };
     body.querySelector("#wrong").onclick = () => openSearch(items[0].name_th.slice(0, 8), true);
   };
@@ -463,7 +635,7 @@ function toast(msg, actionLabel, action) {
 
 /* ================= wiring ================= */
 $("addBtn").onclick = () => openSearch();
-$("goalBtn").onclick = openGoal;
+$("goalBtn").onclick = () => openProfile();
 $("prevDay").onclick = () => { viewDate = shiftDay(viewDate, -1); render(); };
 $("nextDay").onclick = () => { if (viewDate < todayKey()) { viewDate = shiftDay(viewDate, 1); render(); } };
 $("logList").addEventListener("click", (e) => {
@@ -476,4 +648,5 @@ $("quickChips").addEventListener("click", (e) => {
 });
 
 render();
+if (!state.profile && !state.profileSkipped) openProfile({ first: true });
 fetch("/api/status").then((r) => r.json()).then((s) => { aiReady = !!s.ai; render(); }).catch(() => {});
