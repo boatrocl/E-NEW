@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#2b2235" />
+  <title>E-NEW - นับแคลแบบง่ายๆ</title>
+  <link rel="preload" href="/fonts/unifont-thai.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/pixelify-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="brand-icon" id="brandIcon"></span>
+      <div>
+        <div class="brand-name">E-NEW</div>
+        <div class="brand-sub">นับแคลแบบง่ายๆ</div>
+      </div>
+    </div>
+    <nav class="day-nav" aria-label="เลือกวัน">
+      <button class="icon-btn" id="prevDay" aria-label="วันก่อน"></button>
+      <span id="dayLabel" class="day-label">วันนี้</span>
+      <button class="icon-btn" id="nextDay" aria-label="วันถัดไป"></button>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <section class="card summary" aria-label="สรุปวันนี้">
+      <div class="remain-label" id="remainLabel">เหลือกินได้อีก</div>
+      <div class="remain"><span class="big num" id="remainNum">0</span><span class="unit">kcal</span></div>
+
+      <div class="hp" id="hpBar" role="progressbar" aria-valuemin="0"></div>
+
+      <div class="hp-legend">
+        <span>กินแล้ว <b class="num" id="eatenNum">0</b></span>
+        <button class="link-btn" id="goalBtn"><span id="goalIcon"></span> เป้า <b class="num" id="goalNum">2000</b></button>
+      </div>
+
+      <div class="macros" id="macros"></div>
+
+      <div class="actions" id="actions">
+        <button class="btn btn-primary" id="photoBtn">
+          <span class="btn-ico" data-icon="camera"></span>
+          <span>ถ่ายรูปอาหาร</span>
+        </button>
+        <button class="btn btn-secondary" id="addBtn">
+          <span class="btn-ico" data-icon="search"></span>
+          <span>เลือกเมนู</span>
+        </button>
+      </div>
+      <input type="file" id="fileInput" accept="image/*" hidden />
+    </section>
+
+    <section class="card log" aria-label="มื้อที่กินแล้ว">
+      <h2 class="card-title" id="logTitle">มื้อของวันนี้</h2>
+      <div id="logList"></div>
+      <div class="quick" id="quickWrap">
+        <h3 class="mini-title">กินบ่อย แตะเพื่อเพิ่ม</h3>
+        <div class="chips" id="quickChips"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">ตัวเลขเป็นค่าประมาณจากข้อมูลโภชนาการอาหารไทยทั่วไป</footer>
+
+  <div class="sheet-backdrop" id="sheetBackdrop" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <div class="sheet-head">
+        <button class="icon-btn" id="sheetBack" aria-label="ย้อนกลับ" hidden></button>
+        <h2 id="sheetTitle">เลือกเมนู</h2>
+        <button class="icon-btn" id="sheetClose" aria-label="ปิด"></button>
+      </div>
+      <div class="sheet-body" id="sheetBody"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
