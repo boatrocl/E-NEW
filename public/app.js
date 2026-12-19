@@ -1,6 +1,7 @@
 import { FOODS, CATEGORIES, POPULAR, portionsFor, searchFoods } from "./foods.js";
 import { icon, catIcon, face } from "./icons.js";
 import { recognize, modelCached, MODEL_MB } from "./vision.js";
+import { GROUPS, EXCHANGE, SECTIONS, planMeal, amountText } from "./exchange.js";
 
 /* ================= state ================= */
 const STORE_KEY = "enew.v1";
@@ -90,6 +91,7 @@ $("prevDay").innerHTML = icon("left", 24);
 $("nextDay").innerHTML = icon("right", 24);
 $("statsBtn").innerHTML = icon("chart", 24);
 $("goalIcon").innerHTML = icon("target", 16);
+$("planIcon").innerHTML = icon("plate", 24);
 $("sheetClose").innerHTML = icon("close", 20);
 $("sheetBack").innerHTML = icon("left", 20);
 document.querySelectorAll("[data-icon]").forEach((el) => (el.innerHTML = icon(el.dataset.icon, 24)));
@@ -455,6 +457,137 @@ function openProfile({ first = false } = {}) {
   });
 }
 
+/* ---------- next meal planner (food exchange list) ---------- */
+// Takes what is left of today's energy and macros, splits it over the meals
+// still to come, and turns the next meal into amounts of starch, protein, fat
+// and vegetables the user can cook with.
+const PLAN_DEFAULT = { starch: "rice", meat: "chicken-breast", fat: "oil" };
+const exItem = (id) => EXCHANGE.find((x) => x.id === id);
+
+function openPlanner() {
+  const picks = { ...PLAN_DEFAULT, ...(state.planPicks || {}) };
+  const isToday = viewDate === todayKey();
+  const h = new Date().getHours();
+  let meals = !isToday ? 1 : h < 10 ? 3 : h < 15 ? 2 : 1;
+  let meal = defaultMeal();
+
+  openSheet("มื้อหน้ากินอะไรดี", (body) => {
+    const draw = () => {
+      const list = entries();
+      const tot = list.reduce((a, e) => ({ kcal: a.kcal + e.kcal, p: a.p + e.p, c: a.c + e.c, f: a.f + e.f }), { kcal: 0, p: 0, c: 0, f: 0 });
+      const tgt = state.macros || { p: (state.goal * 0.2) / 4, c: (state.goal * 0.5) / 4, f: (state.goal * 0.3) / 9 };
+      const rem = { kcal: Math.max(0, state.goal - tot.kcal), c: Math.max(0, tgt.c - tot.c), p: Math.max(0, tgt.p - tot.p), f: Math.max(0, tgt.f - tot.f) };
+      const b = { kcal: rem.kcal / meals, c: rem.c / meals, p: rem.p / meals, f: rem.f / meals };
+      const remBox = `
+        <div class="list-label">${isToday ? "วันนี้" : dayLabel(viewDate)}ยังเหลือ</div>
+        <div class="ai-macros plan-rem">
+          <div><span>พลังงาน</span><b>${fmt(rem.kcal)}</b></div>
+          <div><span>คาร์บ</span><b>${fmt(rem.c)}g</b></div>
+          <div><span>โปรตีน</span><b>${fmt(rem.p)}g</b></div>
+          <div><span>ไขมัน</span><b>${fmt(rem.f)}g</b></div>
+        </div>`;
+
+      if (b.kcal < 80) {
+        body.innerHTML = `${remBox}
+          <div class="empty">${face(rem.kcal > 0 ? "idle" : "sad", 48)}<div>${rem.kcal > 0 ? "เหลืออีกนิดเดียว" : "วันนี้ครบเป้าแล้ว"}<br>ถ้ายังหิว กินผักใบเขียวหรือดื่มน้ำเปล่าได้เลย</div></div>
+          <p class="center"><button class="text-btn" id="table">ดูตารางอาหารแลกเปลี่ยน</button></p>`;
+        body.querySelector("#table").onclick = () => openExchangeTable();
+        return;
+      }
+
+      const plan = planMeal(b, picks);
+      const rows = [
+        { key: "starch", n: plan.starch, item: exItem(picks.starch), pick: true },
+        { key: "meat", n: plan.meat, item: exItem(picks.meat), pick: true },
+        { key: "veg", n: plan.veg, item: exItem("veg-cooked") },
+        { key: "fat", n: plan.fat, item: exItem(picks.fat), pick: true, hint: "ใช้ผัดหรือทอด" },
+      ].filter((r) => r.n > 0);
+      const row = (r) => {
+        const a = amountText(r.item, r.n);
+        const g = GROUPS[r.item.group];
+        const big = r.key === "meat" && r.item.unit === "ช้อนโต๊ะ" ? a.g : a.qty;
+        const small = big === a.g ? `≈ ${a.qty}` : `≈ ${a.g}`;
+        return `<${r.pick ? `button data-pick="${r.key}"` : "div"} class="food-row plan-row">
+            <div class="entry-ico">${catIcon(g.cat, 24)}</div>
+            <div><div class="entry-name">${esc(r.item.name)}</div><div class="entry-sub">${g.short} ${r.n} ส่วน · ${fmt(g.kcal * r.n)} kcal${r.hint ? ` · ${r.hint}` : ""}${r.pick ? " · แตะเพื่อเปลี่ยน" : ""}</div></div>
+            <div class="plan-amt"><b class="num">${big}</b><small>${small}</small></div>
+          </${r.pick ? "button" : "div"}>`;
+      };
+      const t = plan.tot;
+      const names = rows.filter((r) => r.key !== "fat").map((r) => r.item.name.split(" /")[0].split(" (")[0]);
+
+      body.innerHTML = `${remBox}
+        <div class="form-label">แบ่งที่เหลือให้กี่มื้อ</div>
+        <div class="seg">${[1, 2, 3].map((n) => `<button class="portion${meals === n ? " on" : ""}" data-meals="${n}"><span class="p-label">${n === 1 ? "มื้อเดียว" : `${n} มื้อ`}</span></button>`).join("")}</div>
+        <div class="plan-budget">มื้อหน้ากินได้ประมาณ <b class="num">${fmt(b.kcal)}</b> kcal</div>
+        <div class="list-label">ควรกิน (น้ำหนักสุก)</div>
+        <div class="plan-list">${rows.map(row).join("")}</div>
+        <div class="macro-line">รวม ${fmt(t.kcal)} kcal · คาร์บ ${fmt(t.c)}g · โปรตีน ${fmt(t.p)}g · ไขมัน ${fmt(t.f)}g</div>
+        ${plan.meat === 0 ? `<p class="entry-sub center">โปรตีนวันนี้ครบแล้ว ไม่ต้องเพิ่มเนื้อสัตว์</p>` : ""}
+        ${mealChips(meal)}
+        <div class="sheet-foot stack">
+          <button class="btn btn-green btn-block" id="logPlan">${icon("check", 20)}<span>กินตามนี้ บันทึกในมื้อ${meal}</span></button>
+          <button class="text-btn" id="table">ดูตารางอาหารแลกเปลี่ยนทั้งหมด</button>
+        </div>
+        <p class="goal-note">คำนวณจากรายการอาหารแลกเปลี่ยน (Food Exchange List) เป็นค่าประมาณ ผู้ที่เป็นเบาหวานหรือโรคไตควรปรึกษานักกำหนดอาหาร</p>`;
+
+      body.querySelectorAll("[data-meals]").forEach((x) => (x.onclick = () => { meals = +x.dataset.meals; draw(); }));
+      body.querySelectorAll("[data-pick]").forEach((x) => (x.onclick = () => pickExchange(x.dataset.pick, picks, () => { state.planPicks = { ...picks }; save(); })));
+      wireMealChips(body, (m) => { meal = m; draw(); });
+      body.querySelector("#table").onclick = () => openExchangeTable();
+      body.querySelector("#logPlan").onclick = () => {
+        addEntry({ name: names.join(" + "), label: "มื้อตามแผน", cat: "dish", src: "plan", meal, kcal: t.kcal, p: t.p, c: t.c, f: t.f });
+        closeSheet();
+        toast(`บันทึกมื้อ${meal}แล้ว`);
+      };
+    };
+    draw();
+  });
+}
+
+// Pick which food to use for a group (starch / protein / fat).
+function pickExchange(key, picks, onDone) {
+  const groups = key === "meat" ? ["meat1", "meat2", "meat3"] : [key];
+  openSheet({ starch: "เลือกข้าวแป้ง", meat: "เลือกเนื้อสัตว์", fat: "เลือกไขมัน" }[key], (body) => {
+    body.innerHTML = groups.map((gid) => {
+      const g = GROUPS[gid];
+      return `<div class="list-label">${g.label} · 1 ส่วน ${g.kcal} kcal</div>
+        ${EXCHANGE.filter((x) => x.group === gid).map((x) => `
+          <button class="food-row${picks[key] === x.id ? " picked" : ""}" data-id="${x.id}">
+            <div class="entry-ico">${catIcon(g.cat, 24)}</div>
+            <div><div class="entry-name">${esc(x.name)}</div><div class="entry-sub">1 ส่วน = ${amountText(x, 1).qty} (${amountText(x, 1).g})</div></div>
+            <div>${picks[key] === x.id ? icon("check", 20) : ""}</div>
+          </button>`).join("")}`;
+    }).join("");
+    body.querySelectorAll("[data-id]").forEach((b) => (b.onclick = () => {
+      picks[key] = b.dataset.id;
+      onDone();
+      sheet.stack.pop();
+      drawSheet();
+    }));
+  }, { push: true });
+}
+
+// The whole exchange list: one portion of each food, by group.
+function openExchangeTable() {
+  openSheet("ตารางอาหารแลกเปลี่ยน", (body) => {
+    body.innerHTML = `<p class="entry-sub">อาหารในกลุ่มเดียวกัน 1 ส่วน ให้พลังงานและสารอาหารใกล้กัน สลับกันกินได้</p>` +
+      SECTIONS.map((s) => `
+        <h3 class="ex-title">${s.title}</h3>
+        ${s.groups.map((gid) => {
+          const g = GROUPS[gid];
+          return `<div class="ex-group">
+            <div class="ex-head"><span>${s.groups.length > 1 ? g.label : "1 ส่วน"}</span><span class="num">${g.kcal} kcal · C${g.c} P${g.p} F${g.f}</span></div>
+            ${EXCHANGE.filter((x) => x.group === gid).map((x) => {
+              const a = amountText(x, 1);
+              return `<div class="ex-row"><span>${esc(x.name)}</span><span class="num">${a.qty} · ${a.g}</span></div>`;
+            }).join("")}
+          </div>`;
+        }).join("")}`).join("") +
+      `<p class="goal-note">ค่าต่อส่วนตามรายการอาหารแลกเปลี่ยนของไทย ปริมาณข้าวแป้ง ผัก ผลไม้ อ้างอิง Carb Count Book (C = คาร์บ P = โปรตีน F = ไขมัน หน่วยกรัม)</p>`;
+  }, { push: true });
+}
+
 /* ---------- stats ---------- */
 // Everything comes from this device's own log (no server), so the stats are
 // about the user's own days: a 7-day bar chart and how many days fall in each
@@ -786,6 +919,7 @@ function toast(msg, actionLabel, action) {
 $("addBtn").onclick = () => openSearch();
 $("goalBtn").onclick = () => openProfile();
 $("statsBtn").onclick = () => openStats();
+$("planBtn").onclick = () => openPlanner();
 $("prevDay").onclick = () => { viewDate = shiftDay(viewDate, -1); render(); };
 $("nextDay").onclick = () => { if (viewDate < todayKey()) { viewDate = shiftDay(viewDate, 1); render(); } };
 $("logList").addEventListener("click", (e) => {

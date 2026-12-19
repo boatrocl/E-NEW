@@ -503,3 +503,20 @@ button { cursor: pointer; }
 .lg-over { background: var(--red); }.bar { position: relative; }
 .bar .bar-num { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); }
 .range-bars { padding-top: 28px; }.week-bars .bar-num { z-index: 2; background: var(--panel); padding: 0 2px; }
+/* ---------- next meal planner ---------- */
+.plan-btn { margin-top: 16px; }
+.plan-rem { grid-template-columns: repeat(4, 1fr); }
+.plan-budget { font-family: var(--font-thai); text-align: center; margin: 4px 0 8px; color: var(--ink-soft); }
+.plan-budget b { font-size: 32px; font-weight: 400; color: var(--ink); text-shadow: 2px 0 0 currentColor; vertical-align: -4px; padding: 0 4px; }
+.plan-list { display: grid; gap: 4px; }
+.plan-row { grid-template-columns: 36px 1fr auto; cursor: default; }
+button.plan-row { cursor: pointer; }
+.plan-amt { text-align: right; font-family: var(--font-thai); }
+.plan-amt b { display: block; font-weight: 400; font-size: 16px; white-space: nowrap; text-shadow: 1px 0 0 currentColor; }
+.plan-amt small { color: var(--muted); font-size: 16px; white-space: nowrap; }
+.food-row.picked { background: var(--bg); }
+.ex-title { font-family: var(--font-thai); font-weight: 400; font-size: 16px; margin: 20px 4px 6px; text-shadow: 1px 0 0 currentColor; }
+.ex-group { background: var(--panel); border: 2px solid var(--line); margin-bottom: 8px; }
+.ex-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 4px 10px; background: var(--bg); font-family: var(--font-thai); color: var(--ink-soft); }
+.ex-row { display: flex; justify-content: space-between; gap: 12px; padding: 4px 10px; font-family: var(--font-thai); border-top: 2px dashed var(--line); }
+.ex-row span:last-child { color: var(--ink-soft); text-align: right; white-space: nowrap; }
