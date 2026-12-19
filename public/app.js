@@ -88,6 +88,7 @@ function calcTargets(p) {
 $("brandIcon").innerHTML = icon("bowl", 32);
 $("prevDay").innerHTML = icon("left", 24);
 $("nextDay").innerHTML = icon("right", 24);
+$("statsBtn").innerHTML = icon("chart", 24);
 $("goalIcon").innerHTML = icon("target", 16);
 $("sheetClose").innerHTML = icon("close", 20);
 $("sheetBack").innerHTML = icon("left", 20);
@@ -454,6 +455,102 @@ function openProfile({ first = false } = {}) {
   });
 }
 
+/* ---------- stats ---------- */
+// Everything comes from this device's own log (no server), so the stats are
+// about the user's own days: a 7-day bar chart and how many days fall in each
+// kcal range.
+const TH_DAYS = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
+const RANGES = [
+  { label: "ต่ำกว่า 1,000", max: 1000 },
+  { label: "1,000-1,499", max: 1500 },
+  { label: "1,500-1,999", max: 2000 },
+  { label: "2,000-2,499", max: 2500 },
+  { label: "2,500+", max: Infinity },
+];
+const dayKcal = (key) => (state.days[key] || []).reduce((a, e) => a + e.kcal, 0);
+
+function openStats() {
+  let weekOff = 0;
+  openSheet("สถิติการกิน", (body) => {
+    const draw = () => {
+      const today = todayKey();
+      const [y, m, d] = today.split("-").map(Number);
+      const dow = (new Date(y, m - 1, d).getDay() + 6) % 7; // Monday = 0
+      const monday = shiftDay(today, -dow - weekOff * 7);
+      const days = [...Array(7)].map((_, i) => {
+        const key = shiftDay(monday, i);
+        const [yy, mm, dd] = key.split("-").map(Number);
+        return { key, kcal: dayKcal(key), logged: !!state.days[key]?.length, future: key > today, label: TH_DAYS[new Date(yy, mm - 1, dd).getDay()] };
+      });
+      const goal = state.goal;
+      const top = Math.max(goal * 1.25, ...days.map((x) => x.kcal)) || 1;
+      const logged = days.filter((x) => x.logged);
+      const avg = logged.length ? logged.reduce((a, x) => a + x.kcal, 0) / logged.length : 0;
+      const inGoal = logged.filter((x) => x.kcal <= goal).length;
+      const sunday = shiftDay(monday, 6);
+      const range = `${dayLabelShort(monday)} - ${dayLabelShort(sunday)}`;
+
+      // last 30 days, grouped into kcal ranges
+      const counts = RANGES.map(() => 0);
+      let n30 = 0;
+      for (let i = 0; i < 30; i++) {
+        const key = shiftDay(today, -i);
+        if (!state.days[key]?.length) continue;
+        n30++;
+        const k = dayKcal(key);
+        counts[RANGES.findIndex((r) => k < r.max)]++;
+      }
+      const cMax = Math.max(1, ...counts);
+      const goalRange = RANGES.findIndex((r) => goal < r.max);
+
+      body.innerHTML = `
+        <div class="stats-week">
+          <button class="icon-btn" id="wkPrev" aria-label="สัปดาห์ก่อน">${icon("left", 20)}</button>
+          <span>${weekOff === 0 ? "สัปดาห์นี้" : weekOff === 1 ? "สัปดาห์ที่แล้ว" : range}</span>
+          <button class="icon-btn" id="wkNext" aria-label="สัปดาห์ถัดไป" ${weekOff === 0 ? "disabled" : ""}>${icon("right", 20)}</button>
+        </div>
+        <div class="stats-range">${range}</div>
+        <div class="legend"><span><i class="lg-goal"></i>เป้า ${fmt(goal)}</span><span><i class="lg-ok"></i>ในเป้า</span><span><i class="lg-over"></i>เกิน</span></div>
+        <div class="bars week-bars" role="img" aria-label="แคลที่กินแต่ละวันของสัปดาห์">
+          <div class="goal-line" style="bottom:calc((100% - 24px) * ${goal / top})"></div>
+          ${days.map((x) => `
+            <div class="bar-col${x.future ? " future" : ""}">
+              <div class="bar-track">
+                <div class="bar ${x.kcal > goal ? "over" : "ok"}" style="height:${(x.kcal / top) * 100}%">${x.logged ? `<span class="bar-num num">${fmt(x.kcal)}</span>` : ""}</div>
+              </div>
+              <div class="bar-label${x.key === today ? " today" : ""}">${x.label}</div>
+            </div>`).join("")}
+        </div>
+        <div class="stats-sum">
+          <div><span>เฉลี่ยต่อวัน</span><b class="num">${logged.length ? fmt(avg) : "-"}</b><small>kcal</small></div>
+          <div><span>อยู่ในเป้า</span><b class="num">${inGoal}/${logged.length}</b><small>วันที่บันทึก</small></div>
+        </div>
+
+        <div class="list-label">กินวันละเท่าไหร่ (30 วันล่าสุด)</div>
+        ${n30 ? `
+        <div class="bars range-bars" role="img" aria-label="จำนวนวันในแต่ละช่วงแคล">
+          ${counts.map((c, i) => `
+            <div class="bar-col">
+              <div class="bar-track">
+                <div class="bar range${i === goalRange ? " goal" : ""}" style="height:${(c / cMax) * 100}%"><span class="bar-num">${c} วัน</span></div>
+              </div>
+              <div class="bar-label">${RANGES[i].label}</div>
+            </div>`).join("")}
+        </div>
+        <p class="entry-sub center">แท่งสีเขียวคือช่วงที่มีเป้าของคุณ (${fmt(goal)} kcal)</p>`
+        : `<div class="empty">${face("idle", 48)}<div>ยังไม่มีข้อมูล ลองบันทึกสักวันก่อนนะ</div></div>`}`;
+
+      body.querySelector("#wkPrev").onclick = () => { weekOff++; draw(); };
+      body.querySelector("#wkNext").onclick = () => { if (weekOff > 0) { weekOff--; draw(); } };
+    };
+    draw();
+  });
+}
+function dayLabelShort(key) {
+  const [, m, d] = key.split("-").map(Number);
+  return `${d} ${TH_MONTHS[m - 1]}`;
+}
+
 /* ---------- photo ---------- */
 // Recognition runs in this browser (vision.js), so it is free and the photo
 // never leaves the phone. It suggests 3 dishes from the list; the user taps one
@@ -688,6 +785,7 @@ function toast(msg, actionLabel, action) {
 /* ================= wiring ================= */
 $("addBtn").onclick = () => openSearch();
 $("goalBtn").onclick = () => openProfile();
+$("statsBtn").onclick = () => openStats();
 $("prevDay").onclick = () => { viewDate = shiftDay(viewDate, -1); render(); };
 $("nextDay").onclick = () => { if (viewDate < todayKey()) { viewDate = shiftDay(viewDate, 1); render(); } };
 $("logList").addEventListener("click", (e) => {
