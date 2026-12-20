@@ -12,9 +12,9 @@ let aiReady = false;
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (s && s.days) return { goal: 2000, recent: [], profile: null, macros: null, ...s };
+    if (s && s.days) return { goal: 2000, recent: [], profile: null, macros: null, mine: [], ...s, mine: s.mine || [] };
   } catch {}
-  return { goal: 2000, days: {}, recent: [], profile: null, macros: null };
+  return { goal: 2000, days: {}, recent: [], profile: null, macros: null, mine: [] };
 }
 function save() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
 
@@ -31,6 +31,24 @@ const fmt = (n) => Math.round(n).toLocaleString("en-US");
 const r1 = (n) => (n >= 10 ? Math.round(n) : Math.round(n * 10) / 10);
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/* ---------- my menus: foods the user typed in, kept for next time ---------- */
+// Saved menus live in state.mine and behave like list foods (quick chips,
+// search, portions). One "ที่" is the amount that was logged the first time.
+const foodById = (id) => FOODS.find((f) => f.id === id) || state.mine.find((f) => f.id === id);
+const allFoods = () => [...state.mine, ...FOODS];
+const MINE_PORTIONS = [{ label: "ครึ่งที่", m: 0.5 }, { label: "1 ที่", m: 1 }, { label: "1.5 ที่", m: 1.5 }, { label: "2 ที่", m: 2 }];
+const portionsOf = (f) => (f.mine ? MINE_PORTIONS : portionsFor(f));
+function rememberMine(e) {
+  const name = e.name.trim();
+  let f = state.mine.find((x) => x.name === name);
+  if (!f) {
+    f = { id: "my_" + Math.random().toString(36).slice(2, 9), mine: true, name, unit: "ที่", cat: e.cat || "dish" };
+    state.mine.unshift(f);
+  }
+  Object.assign(f, { kcal: Math.round(e.kcal), p: r1(e.p), c: r1(e.c), f: r1(e.f), note: e.note || "" });
+  return f.id;
+}
 
 const TH_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 function dayLabel(key) {
@@ -172,7 +190,7 @@ function render() {
 
   // quick add: recent foods, else popular
   const ids = [...new Set([...state.recent, ...POPULAR])].slice(0, 8);
-  const quick = ids.map((id) => FOODS.find((f) => f.id === id)).filter(Boolean);
+  const quick = ids.map(foodById).filter(Boolean);
   $("quickChips").innerHTML = quick.map((f) => `<button class="chip" data-food="${f.id}">${catIcon(f.cat, 16)}${esc(f.name)}</button>`).join("");
   $("quickWrap").querySelector(".mini-title").textContent = state.recent.length ? "กินบ่อย แตะเพื่อเพิ่มเร็วๆ" : "เมนูยอดนิยม แตะเพื่อเพิ่มเร็วๆ";
 
@@ -245,7 +263,7 @@ function openSearch(initialQuery = "", push = false) {
 
     const row = (f) => `<button class="food-row" data-food="${f.id}">
         <span class="entry-ico">${catIcon(f.cat, 24)}</span>
-        <span><span class="entry-name">${esc(f.name)}</span><br><span class="entry-sub">1 ${f.unit}</span></span>
+        <span><span class="entry-name">${esc(f.name)}</span><br><span class="entry-sub">${f.mine ? "เมนูของฉัน" + (f.note ? " · " + esc(f.note) : "") : "1 " + f.unit}</span></span>
         <span class="entry-kcal num">${fmt(f.kcal)}<small> kcal</small></span></button>`;
     const customBtn = (name) => `<p class="center"><button class="text-btn" id="customBtn">ไม่เจอเมนูนี้? กรอกเองแบบง่ายๆ</button></p>`;
 
@@ -259,7 +277,7 @@ function openSearch(initialQuery = "", push = false) {
       let html = "";
       const text = query.trim();
       if (text) {
-        const found = searchFoods(text).filter((f) => !cat || f.cat === cat);
+        const found = searchFoods(text, allFoods()).filter((f) => !cat || f.cat === cat);
         const exact = found.some((f) => f.name === text);
         if (aiReady && text.length >= 2 && !exact) html += `<div class="food-list">${aiRow(text)}</div>`;
         html += found.length
@@ -268,7 +286,9 @@ function openSearch(initialQuery = "", push = false) {
       } else if (cat) {
         html = `<div class="food-list">${FOODS.filter((f) => f.cat === cat).map(row).join("")}</div>`;
       } else {
-        const recent = state.recent.slice(0, 5).map((id) => FOODS.find((f) => f.id === id)).filter(Boolean);
+        const recent = state.recent.slice(0, 5).map(foodById).filter(Boolean);
+        const mineRest = state.mine.filter((f) => !recent.includes(f));
+        if (mineRest.length) html += `<div class="list-label">เมนูที่บันทึกไว้</div><div class="food-list">${mineRest.slice(0, 20).map(row).join("")}</div>`;
         if (recent.length) html += `<div class="list-label">ล่าสุด</div><div class="food-list">${recent.map(row).join("")}</div>`;
         const pop = POPULAR.map((id) => FOODS.find((f) => f.id === id)).filter((f) => !recent.includes(f));
         html += `<div class="list-label">ยอดนิยม</div><div class="food-list">${pop.map(row).join("")}</div>`;
@@ -282,7 +302,7 @@ function openSearch(initialQuery = "", push = false) {
     q.addEventListener("input", () => { query = q.value; draw(); });
     q.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" || !query.trim()) return;
-      const found = searchFoods(query.trim());
+      const found = searchFoods(query.trim(), allFoods());
       if (found[0]?.name === query.trim()) openPortion(found[0], true);
       else if (aiReady) estimateText(query.trim());
     });
@@ -295,7 +315,7 @@ function openSearch(initialQuery = "", push = false) {
     });
     results.addEventListener("click", (e) => {
       const b = e.target.closest("[data-food]");
-      if (b) openPortion(FOODS.find((f) => f.id === b.dataset.food), true);
+      if (b) openPortion(foodById(b.dataset.food), true);
     });
     draw();
     if (matchMedia("(hover: hover)").matches) setTimeout(() => q.focus(), 50);
@@ -304,7 +324,7 @@ function openSearch(initialQuery = "", push = false) {
 
 /* ---------- portion picker ---------- */
 function openPortion(food, push = false, src = "db") {
-  const opts = portionsFor(food);
+  const opts = portionsOf(food);
   let sel = 1;
   let meal = defaultMeal();
   openSheet("ปริมาณที่กิน", (body) => {
@@ -320,11 +340,20 @@ function openPortion(food, push = false, src = "db") {
           </button>`).join("")}</div>
         <div class="macro-line">โปรตีน ${r1(food.p * o.m)}g · คาร์บ ${r1(food.c * o.m)}g · ไขมัน ${r1(food.f * o.m)}g</div>
         ${mealChips(meal)}
-        <div class="sheet-foot"><button class="btn btn-green btn-block" id="addIt">${icon("plus", 20)}<span>เพิ่มในมื้อ${meal} · ${fmt(food.kcal * o.m)} kcal</span></button></div>`;
+        <div class="sheet-foot"><button class="btn btn-green btn-block" id="addIt">${icon("plus", 20)}<span>เพิ่มในมื้อ${meal} · ${fmt(food.kcal * o.m)} kcal</span></button></div>
+        ${food.mine ? `<p class="center"><button class="text-btn" id="forget">ลบเมนูนี้ออกจากที่บันทึกไว้</button></p>` : ""}`;
+      body.querySelector("#forget")?.addEventListener("click", () => {
+        state.mine = state.mine.filter((x) => x.id !== food.id);
+        state.recent = state.recent.filter((x) => x !== food.id);
+        save();
+        render();
+        closeSheet();
+        toast(`ลบ ${food.name} ออกจากเมนูที่บันทึกไว้แล้ว`);
+      });
       body.querySelectorAll(".portion").forEach((b) => (b.onclick = () => { sel = +b.dataset.i; draw(); }));
       wireMealChips(body, (m) => { meal = m; draw(); });
       body.querySelector("#addIt").onclick = () => {
-        addEntry({ name: food.name, label: o.label, cat: food.cat, foodId: food.id, src, meal, kcal: food.kcal * o.m, p: food.p * o.m, c: food.c * o.m, f: food.f * o.m });
+        addEntry({ name: food.name, label: food.mine ? (food.note ? `${o.label} · ${food.note}` : o.label) : o.label, cat: food.cat, foodId: food.id, src: food.mine ? "mine" : src, meal, kcal: food.kcal * o.m, p: food.p * o.m, c: food.c * o.m, f: food.f * o.m });
         closeSheet();
         toast(`เพิ่ม ${food.name} ในมื้อ${meal}แล้ว`);
       };
@@ -361,7 +390,8 @@ function openCustom(name = "") {
       if (!n) return body.querySelector("#cName").focus();
       if (!(k >= 0)) return body.querySelector("#cKcal").focus();
       const v = (id) => parseFloat(body.querySelector(id).value) || 0;
-      addEntry({ name: n, label: "กรอกเอง", cat: guessCat(n), src: "custom", meal, kcal: k, p: v("#cP"), c: v("#cC"), f: v("#cF") });
+      const e = { name: n, cat: guessCat(n), kcal: k, p: v("#cP"), c: v("#cC"), f: v("#cF") };
+      addEntry({ ...e, label: "กรอกเอง", src: "custom", meal, foodId: rememberMine(e) });
       closeSheet();
       toast(`เพิ่ม ${n} แล้ว`);
     };
@@ -536,7 +566,8 @@ function openPlanner() {
       wireMealChips(body, (m) => { meal = m; draw(); });
       body.querySelector("#table").onclick = () => openExchangeTable();
       body.querySelector("#logPlan").onclick = () => {
-        addEntry({ name: names.join(" + "), label: "มื้อตามแผน", cat: "dish", src: "plan", meal, kcal: t.kcal, p: t.p, c: t.c, f: t.f });
+        const e = { name: names.join(" + "), cat: "dish", kcal: t.kcal, p: t.p, c: t.c, f: t.f };
+        addEntry({ ...e, label: "มื้อตามแผน", src: "plan", meal, foodId: rememberMine(e) });
         closeSheet();
         toast(`บันทึกมื้อ${meal}แล้ว`);
       };
@@ -895,6 +926,7 @@ function showAiResult(body, photo, data, mode = "photo") {
         label: it.m === 1 ? it.portion_th : `${it.portion_th} (${SIZES.find((s) => s.m === it.m).l})`,
         cat: guessCat(it.name_th), src: "ai-text", meal,
         kcal: it.kcal * it.m, p: it.protein_g * it.m, c: it.carbs_g * it.m, f: it.fat_g * it.m,
+        foodId: rememberMine({ name: it.name_th, cat: guessCat(it.name_th), note: it.portion_th, kcal: it.kcal, p: it.protein_g, c: it.carbs_g, f: it.fat_g }),
       }));
       closeSheet();
       toast(`บันทึกมื้อ${meal} ${chosen.length} รายการแล้ว`);
@@ -928,7 +960,7 @@ $("logList").addEventListener("click", (e) => {
 });
 $("quickChips").addEventListener("click", (e) => {
   const b = e.target.closest("[data-food]");
-  if (b) openPortion(FOODS.find((f) => f.id === b.dataset.food));
+  if (b) openPortion(foodById(b.dataset.food));
 });
 
 render();

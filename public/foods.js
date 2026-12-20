@@ -128,17 +128,17 @@ export function portionsFor(food) {
 
 const norm = (s) => s.toLowerCase().replace(/\s+/g, "");
 
-export function searchFoods(q) {
+export function searchFoods(q, list = FOODS) {
   const n = norm(q);
   if (!n) return [];
   const scored = [];
-  for (const f of FOODS) {
+  for (const f of list) {
     const name = norm(f.name);
     let score = -1;
     if (name.startsWith(n)) score = 3;
     else if (name.includes(n)) score = 2;
     else if (n.length >= 3 && n.includes(name)) score = 1.5; // "ก๋วยเตี๋ยวต้มยำหมูเด้ง" -> ก๋วยเตี๋ยวต้มยำ
-    else if (norm(f.aliases).includes(n)) score = 1;
+    else if (norm(f.aliases || "").includes(n)) score = 1;
     if (score >= 0) scored.push([score, f]);
   }
   scored.sort((a, b) => b[0] - a[0] || a[1].name.length - b[1].name.length);
