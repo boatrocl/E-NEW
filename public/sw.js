@@ -2,7 +2,7 @@
 // show up right away when online). Library files from jsdelivr (Transformers.js
 // and the ONNX runtime) are versioned, so cache first. The model weights are
 // cached by Transformers.js itself in "transformers-cache".
-const APP = "enew-app-v2";
+const APP = "enew-app-v3";
 const LIB = "enew-lib-v1";
 const SHELL = ["/", "/index.html", "/style.css", "/app.js", "/foods.js", "/icons.js", "/exchange.js", "/vision.js",
   "/vision-worker.js", "/vision/labels.json", "/fonts/unifont-thai.woff2"];

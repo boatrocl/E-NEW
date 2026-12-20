@@ -18,6 +18,7 @@ if (fs.existsSync(envFile)) {
 }
 
 const { aiEnabled, handleEstimate } = await import("./lib/core.mjs");
+const { handleVisit, handleVisits } = await import("./lib/visits.mjs");
 const PORT = Number(process.env.PORT) || 5173;
 
 const MIME = {
@@ -53,8 +54,12 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
 
   if (url.pathname === "/api/status") return sendJson(res, 200, { ai: aiEnabled() });
+  if (url.pathname === "/api/visits") {
+    const out = await handleVisits(url.searchParams.get("days"));
+    return sendJson(res, out.status, out.body);
+  }
 
-  const handler = { "/api/estimate": handleEstimate }[url.pathname];
+  const handler = { "/api/estimate": handleEstimate, "/api/visit": handleVisit }[url.pathname];
   if (handler) {
     if (req.method !== "POST") return sendJson(res, 405, { error: "method_not_allowed" });
     const body = await readBody(req);

@@ -530,3 +530,33 @@ button.plan-row { cursor: pointer; }
 @media (hover: hover) and (pointer: fine) {
   .chips.scroll { flex-wrap: wrap; overflow-x: visible; }
 }
+/* ---------- visitors dashboard ---------- */
+.visit-kpi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 4px 12px; }
+.visit-kpi div { background: var(--bg); padding: 8px 10px; display: grid; font-family: var(--font-thai); min-width: 0; }
+.visit-kpi span { color: var(--ink-soft); }
+.visit-kpi b { font-size: 32px; font-weight: 400; line-height: 1.2; text-shadow: 2px 0 0 currentColor; }
+.visit-kpi small { color: var(--muted); font-size: 16px; }
+.lg-uv { background: var(--blue); }
+.lg-pv { background: #9fd8f2; }
+.visit-pick { text-align: center; font-family: var(--font-thai); color: var(--ink-soft); margin: 8px 0 0; min-height: 24px; }
+.visit-pick b { font-weight: 400; color: var(--ink); text-shadow: 1px 0 0 currentColor; }
+.visit-bars { height: 200px; padding-top: 28px; border-bottom: 4px solid var(--ink); margin-bottom: 40px; }
+.visit-bars.r30 { gap: 3px; }
+.visit-bars.r90 { gap: 1px; }
+.visit-bars .bar-col { position: relative; grid-template-rows: 1fr; border: 0; padding: 0; background: none; cursor: pointer; }
+.visit-bars .bar-col:hover .bar.pv, .visit-bars .bar-col.sel .bar.pv { outline: 2px solid var(--ink); }
+.visit-bars .bar-label { position: absolute; top: 100%; left: -12px; right: -12px; white-space: nowrap; }
+.bar.pv { position: relative; background: #9fd8f2; box-shadow: none; }
+.bar.uv { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; background: var(--blue); }
+.r90 .bar.uv, .r90 .bar.pv { box-shadow: none; }
+/* small phones: header has two chart buttons now, tighten it so the day arrows stay on screen */
+@media (max-width: 519px) {
+  .top { padding: 16px 12px 8px; gap: 8px; }
+  .brand { gap: 10px; }
+  .brand-icon { width: 40px; height: 40px; }
+  .day-nav { gap: 0; }
+  .day-nav .icon-btn { width: 32px; }
+  .stats-btn { margin-right: 0; }
+  .day-label { min-width: 64px; }
+}
+@media (max-width: 379px) { .brand-sub { display: none; } .brand-name { font-size: 28px; letter-spacing: 2px; } .day-label { min-width: 56px; } }

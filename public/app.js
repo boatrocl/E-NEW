@@ -108,6 +108,7 @@ $("brandIcon").innerHTML = icon("bowl", 32);
 $("prevDay").innerHTML = icon("left", 24);
 $("nextDay").innerHTML = icon("right", 24);
 $("statsBtn").innerHTML = icon("chart", 24);
+$("visitBtn").innerHTML = icon("users", 24);
 $("goalIcon").innerHTML = icon("target", 16);
 $("planIcon").innerHTML = icon("plate", 24);
 $("sheetClose").innerHTML = icon("close", 20);
@@ -619,6 +620,97 @@ function openExchangeTable() {
   }, { push: true });
 }
 
+/* ---------- visitors (site analytics) ---------- */
+// Each browser gets a random id (no personal data). A visit is counted once
+// per browser session; the server keeps per-day totals (lib/visits.mjs).
+function visitorId() {
+  let id = localStorage.getItem("enew.vid");
+  if (!/^[a-z0-9]{8,32}$/.test(id || "")) {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => (b % 36).toString(36)).join("");
+    localStorage.setItem("enew.vid", id);
+  }
+  return id;
+}
+function countVisit() {
+  try {
+    if (sessionStorage.getItem("enew.counted")) return;
+    sessionStorage.setItem("enew.counted", "1");
+  } catch {}
+  fetch("/api/visit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ vid: visitorId() }) }).catch(() => {});
+}
+
+function openVisits() {
+  let range = 7;
+  let data = null;
+  let err = false;
+  let sel = null;
+  openSheet("ผู้เข้าใช้งาน", (body) => {
+    const load = () => {
+      data = null; err = false; sel = null;
+      draw();
+      fetch(`/api/visits?days=${range}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
+        .then((d) => { data = d; draw(); })
+        .catch(() => { err = true; draw(); });
+    };
+    const seg = () => `<div class="seg">${[7, 30, 90].map((n) => `<button class="portion${range === n ? " on" : ""}" data-range="${n}"><span class="p-label">${n} วัน</span></button>`).join("")}</div>`;
+    const draw = () => {
+      if (err || (data && !data.enabled) || !data) {
+        body.innerHTML = seg() + (err
+          ? `<div class="empty">${face("sad", 48)}<div>โหลดข้อมูลไม่ได้ ลองใหม่อีกครั้ง</div></div>`
+          : data ? `<div class="empty">${face("idle", 48)}<div>ยังไม่ได้เปิดการนับผู้เข้าใช้<br>ต้องเชื่อม Upstash Redis ใน Vercel ก่อน (ดู README)</div></div>`
+          : `<div class="empty">${face("idle", 48)}<div>กำลังโหลด...</div></div>`);
+        wire();
+        return;
+      }
+      const days = data.days;
+      const today = days[days.length - 1];
+      const sumPv = days.reduce((a, d) => a + d.pv, 0);
+      const avgUv = days.reduce((a, d) => a + d.uv, 0) / days.length;
+      const top = Math.max(1, ...days.map((d) => d.pv));
+      const every = range === 7 ? 1 : range === 30 ? 5 : 15;
+      const label = (d, i) => {
+        if (range === 7) { const [y, m, dd] = d.date.split("-").map(Number); return TH_DAYS[new Date(y, m - 1, dd).getDay()]; }
+        return (days.length - 1 - i) % every === 0 ? String(+d.date.slice(8)) : "";
+      };
+      const pick = sel != null ? days[sel] : null;
+      const last = data.last ? new Date(data.last) : null;
+
+      body.innerHTML = `${seg()}
+        <div class="visit-kpi">
+          <div><span>วันนี้</span><b class="num">${fmt(today.uv)}</b><small>คน · ${fmt(today.pv)} ครั้ง</small></div>
+          <div><span>${range} วันล่าสุด</span><b class="num">${fmt(sumPv)}</b><small>ครั้ง</small></div>
+          <div><span>ทั้งหมด</span><b class="num">${fmt(data.total.uv)}</b><small>คน · ${fmt(data.total.pv)} ครั้ง</small></div>
+        </div>
+        <div class="legend"><span><i class="lg-uv"></i>คน</span><span><i class="lg-pv"></i>ครั้งที่เข้า</span></div>
+        <div class="visit-pick">${pick ? `${dayLabelShort(pick.date)} · <b>${fmt(pick.uv)}</b> คน · <b>${fmt(pick.pv)}</b> ครั้ง` : "แตะแท่งเพื่อดูตัวเลขของวันนั้น"}</div>
+        <div class="bars visit-bars r${range}" role="img" aria-label="จำนวนผู้เข้าใช้รายวัน">
+          ${days.map((d, i) => `
+            <button class="bar-col${sel === i ? " sel" : ""}" data-i="${i}" title="${dayLabelShort(d.date)} · ${d.uv} คน · ${d.pv} ครั้ง">
+              <div class="bar-track">
+                <div class="bar pv" style="height:${(d.pv / top) * 100}%">
+                  <div class="bar uv" style="height:${d.pv ? (d.uv / d.pv) * 100 : 0}%"></div>
+                  ${range === 7 && d.pv ? `<span class="bar-num num">${fmt(d.pv)}</span>` : ""}
+                </div>
+              </div>
+              <div class="bar-label${i === days.length - 1 ? " today" : ""}">${label(d, i)}</div>
+            </button>`).join("")}
+        </div>
+        <div class="stats-range">${dayLabelShort(days[0].date)} - ${dayLabelShort(today.date)} · เฉลี่ย ${r1(avgUv)} คน/วัน</div>
+        <div class="list-label">รายวัน</div>
+        <div class="ex-group">
+          <div class="ex-head"><span>วันที่</span><span>คน · ครั้ง</span></div>
+          ${days.slice().reverse().filter((d) => d.pv).map((d) => `<div class="ex-row"><span>${dayLabelShort(d.date)}</span><span class="num">${fmt(d.uv)} · ${fmt(d.pv)}</span></div>`).join("") || `<div class="ex-row"><span>ยังไม่มีคนเข้าในช่วงนี้</span><span></span></div>`}
+        </div>
+        <p class="goal-note">เข้าล่าสุด ${last ? `${dayLabelShort(todayKey(last))} ${String(last.getHours()).padStart(2, "0")}:${String(last.getMinutes()).padStart(2, "0")}` : "-"}<br>"คน" นับจากเบราว์เซอร์ที่ไม่ซ้ำกัน "ครั้ง" นับเมื่อเปิดเว็บใหม่ ไม่เก็บข้อมูลส่วนตัว</p>`;
+      body.querySelectorAll(".visit-bars .bar-col").forEach((b) => (b.onclick = () => { sel = sel === +b.dataset.i ? null : +b.dataset.i; draw(); }));
+      wire();
+    };
+    const wire = () => body.querySelectorAll("[data-range]").forEach((b) => (b.onclick = () => { range = +b.dataset.range; load(); }));
+    load();
+  });
+}
+
 /* ---------- stats ---------- */
 // Everything comes from this device's own log (no server), so the stats are
 // about the user's own days: a 7-day bar chart and how many days fall in each
@@ -951,6 +1043,7 @@ function toast(msg, actionLabel, action) {
 $("addBtn").onclick = () => openSearch();
 $("goalBtn").onclick = () => openProfile();
 $("statsBtn").onclick = () => openStats();
+$("visitBtn").onclick = () => openVisits();
 $("planBtn").onclick = () => openPlanner();
 $("prevDay").onclick = () => { viewDate = shiftDay(viewDate, -1); render(); };
 $("nextDay").onclick = () => { if (viewDate < todayKey()) { viewDate = shiftDay(viewDate, 1); render(); } };
@@ -966,4 +1059,5 @@ $("quickChips").addEventListener("click", (e) => {
 render();
 if (!state.profile && !state.profileSkipped) openProfile({ first: true });
 fetch("/api/status").then((r) => r.json()).then((s) => { aiReady = !!s.ai; render(); }).catch(() => {});
+countVisit();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
