@@ -526,3 +526,7 @@ button.plan-row { cursor: pointer; }
 .row2 > div { min-width: 0; }
 .row2 .field { padding: 0 8px; }
 .row2 .field input, #cKcal { font-family: var(--num); }
+/* desktop (mouse): no swipe, so wrap the category chips instead of scrolling sideways */
+@media (hover: hover) and (pointer: fine) {
+  .chips.scroll { flex-wrap: wrap; overflow-x: visible; }
+}
