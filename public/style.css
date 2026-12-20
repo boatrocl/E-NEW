@@ -520,3 +520,9 @@ button.plan-row { cursor: pointer; }
 .ex-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 4px 10px; background: var(--bg); font-family: var(--font-thai); color: var(--ink-soft); }
 .ex-row { display: flex; justify-content: space-between; gap: 12px; padding: 4px 10px; font-family: var(--font-thai); border-top: 2px dashed var(--line); }
 .ex-row span:last-child { color: var(--ink-soft); text-align: right; white-space: nowrap; }
+/* custom entry: keep fields inside the sheet */
+.form-grid { grid-template-columns: minmax(0, 1fr); }
+.row2[hidden] { display: none; }
+.row2 > div { min-width: 0; }
+.row2 .field { padding: 0 8px; }
+.row2 .field input, #cKcal { font-family: var(--num); }

@@ -383,7 +383,7 @@ function openCustom(name = "") {
       meal = m;
       body.querySelectorAll("[data-meal]").forEach((c) => c.classList.toggle("on", c.dataset.meal === m));
     });
-    body.querySelector("#more").onclick = (e) => { body.querySelector("#macroFields").hidden = false; e.target.remove(); };
+    body.querySelector("#more").onclick = (e) => { body.querySelector("#macroFields").hidden = false; e.target.closest("p").remove(); body.querySelector("#cP").focus(); };
     body.querySelector("#saveC").onclick = () => {
       const n = body.querySelector("#cName").value.trim();
       const k = parseFloat(body.querySelector("#cKcal").value);
